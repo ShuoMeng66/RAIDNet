@@ -1,0 +1,9 @@
+﻿# large / regenerated
+**/__pycache__/
+**/*.pyc
+.pytest_cache/
+*.log
+# optional: uncomment if you do not want weights in git
+# checkpoints/
+# data/*.tar
+# paper/figure_sources/
