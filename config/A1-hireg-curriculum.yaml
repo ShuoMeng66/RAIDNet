@@ -1,0 +1,67 @@
+# A1+curriculum — full TIE algorithm default
+experiment:
+  id: A1-hireg-curriculum
+  note: HIREG + industrial corruption curriculum (default TIE)
+
+backbone:
+  factory: make_budgeted_event_aer_calibrated
+  channels: [24, 48, 96, 192]
+  bottleneck_channels: 384
+  dropout: 0.1
+  fusion_mode: conflict_guided
+  use_evidence_routing: true
+  use_event_trigger: true
+  use_residual_calibration: true
+  use_crack_layer_refine: true
+  crack_layer_refine_mode: semantic_gap
+  use_reparam: true
+  deploy_reparam: false
+  use_fit_conv: true
+  detail_conv_type: rgb_detail_fit_conv
+  stable_conv_type: ir_thermal_fit_conv
+
+tie:
+  use_hireg: true
+  hireg_mid: 16
+
+train:
+  seed: 42
+  epochs: 200
+  lr: 0.0001
+  weight_decay: 0.0001
+  threshold: 0.40
+  output_dir: experiments/A1-hireg-curriculum
+  industrial_curriculum: true
+  curriculum_prob: 0.5
+  ddp: false
+  ignore_index: 255
+  augment:
+    enable: true
+    hflip: 0.5
+    vflip: 0.5
+    rot90: 0.25
+    scale_prob: 0.30
+    scale_range: [0.85, 1.15]
+    p: 1.0
+  ohm:
+    enable: true
+    keep_ratio: 0.25
+    min_kept: 256
+    hard_weight: 1.0
+    dice_weight: 1.0
+  # Val every N epochs (not every epoch — GPU↔CPU sync is expensive)
+  eval_every_epochs: 5
+  eval_max_batches: 0   # 0 = full val; set e.g. 20 for quicker checks
+
+eval:
+  every_epochs: 5
+  max_batches: 0
+  threshold: 0.40
+  recall_targets: [0.90, 0.95]
+  tta:
+    enable: true
+    hflip: true
+    vflip: false
+    rot90: false
+    scales: [1.0]
+    average: prob

@@ -1,0 +1,11 @@
+# Crack900 — binary RGB–T crack segmentation
+path: data/data/crack900
+train: train
+val: val
+nc: 1
+names: [crack]
+imgsz: 512
+batch: 4
+workers: 4
+task: binary
+name: crack900

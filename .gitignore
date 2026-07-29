@@ -1,9 +1,11 @@
-﻿# large / regenerated
-**/__pycache__/
-**/*.pyc
-.pytest_cache/
-*.log
-# optional: uncomment if you do not want weights in git
-# checkpoints/
-# data/*.tar
-# paper/figure_sources/
+﻿__pycache__/
+*.py[cod]
+.venv/
+venv/
+experiments/
+*.pt
+*.pth
+*.onnx
+.DS_Store
+# Keep data/config/*.yaml; do not commit raw datasets
+data/data/
