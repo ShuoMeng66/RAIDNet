@@ -1,42 +1,27 @@
-# Server sync (no git)
+RAID-Net sync pack (no-git server)
+=================================
 
-Copy these paths onto the server RAIDNet root (**overwrite**). Do **not** overwrite `experiments/*/best.pt|last.pt` unless you intend to discard them.
+Overwrite these paths on the server (do NOT overwrite experiments/*/best.pt|last.pt):
 
-## Must sync
+  model/                 # entire tree (aer + Sewn-FiTConv + raid/)
+  utils/eval_loop.py
+  train.py
+  scripts/reeval_checkpoints.py
+  scripts/run_ablation.py
+  scripts/selfcheck.py
+  config/
+  README.md
+  SYNC_SERVER.md
+  SYNC_TO_SERVER.txt
 
-```text
-model/                          # entire directory (aer rename + Sewn-FiTConv)
-utils/eval_loop.py
-train.py
-scripts/reeval_checkpoints.py
-scripts/run_ablation.py
-scripts/selfcheck.py
-config/
-README.md
-```
+Then:
 
-Optional: `experiments/README.md`, `SYNC_SERVER.md`
+  conda activate raidnet
+  cd /path/to/RAIDNet
+  python scripts/selfcheck.py
 
-## After sync
-
-```bash
-conda activate raidnet
-cd /data/RongjiE-CHEN/RAIDNet
-python scripts/selfcheck.py
-python train.py --config config/A1-hireg-curriculum.yaml --data data/config/crack900.yaml --smoke --device 0
-```
-
-### Old checkpoints (pre-Sewn FiTConv)
-
-Sewn-FiTConv **changes weights** — old `best.pt`/`last.pt` will not load with `fit_conv_mode: sewn`.
-
-- To **reeval old weights**: temporarily set `fit_conv_mode: classic` in the matching yaml, then:
-  `python scripts/reeval_checkpoints.py --data data/config/crack900.yaml --device 0`
-- To **train the new RAID stack**: keep `fit_conv_mode: sewn` and re-run ablation (new experiments dirs recommended).
-
-## What changed (summary)
-
-1. Eval bugfix (independent tp/fp/fn/tn).
-2. `model/backbone/rifter` → `model/backbone/aer` (neutral name).
-3. FiTConv → Sewn-FiTConv (topology gate + H/V knots + weave + residual); classic kept for reeval.
-4. HIREG under `model/raid/`; legacy `model/module/*` shims.
+Notes
+-----
+- Old train_log val_f1=0.5 was a shared-tensor eval bug; ignore those numbers.
+- Default fit_conv_mode is sewn (new RAID operator). Old ckpts need fit_conv_mode: classic to load.
+- Fresh ablation train required for Sewn-FiTConv numbers.
