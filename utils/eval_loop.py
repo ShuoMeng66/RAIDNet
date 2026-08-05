@@ -43,12 +43,17 @@ def evaluate_loader(
     thr = float(threshold)
     eps = 1e-6
 
+    # IMPORTANT: each counter must be its own tensor (never a=b=c=zeros(...)).
     if num_classes <= 1:
-        tp = fp = fn = tn = torch.zeros((), device=device, dtype=torch.float64)
+        tp = torch.zeros((), device=device, dtype=torch.float64)
+        fp = torch.zeros((), device=device, dtype=torch.float64)
+        fn = torch.zeros((), device=device, dtype=torch.float64)
+        tn = torch.zeros((), device=device, dtype=torch.float64)
     else:
         inter = torch.zeros(num_classes, device=device, dtype=torch.float64)
         union = torch.zeros(num_classes, device=device, dtype=torch.float64)
-        correct = total = torch.zeros((), device=device, dtype=torch.float64)
+        correct = torch.zeros((), device=device, dtype=torch.float64)
+        total = torch.zeros((), device=device, dtype=torch.float64)
 
     n_batches = 0
     for batch in loader:

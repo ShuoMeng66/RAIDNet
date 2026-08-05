@@ -1,4 +1,4 @@
-"""RAID-Net: HIREG front-end → dual-stream backbone → segmentation head."""
+"""RAID-Net: RAID frontend (HIREG) + RIFTER AER backbone + segmentation head."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from typing import Any, Dict, Optional
 import torch
 import torch.nn as nn
 
-from model.module.hireg import HybridIREnhanceGate
-from model.module.builder import build_model
+from model.backbone.rifter.builder import build_model
+from model.raid.frontend import RAIDFrontend
 
 
 def _decoder_channels(backbone: nn.Module) -> int:
@@ -19,7 +19,7 @@ def _decoder_channels(backbone: nn.Module) -> int:
 
 
 class RAIDNet(nn.Module):
-    """x (B,6,H,W) → HIREG → backbone → logits (1-ch binary or nc multiclass)."""
+    """x (B,6,H,W) → RAID frontend → RIFTER backbone → logits."""
 
     def __init__(
         self,
@@ -27,11 +27,15 @@ class RAIDNet(nn.Module):
         use_hireg: bool = True,
         hireg_mid: int = 16,
         num_classes: Optional[int] = None,
+        frontend: Optional[str] = None,
     ):
         super().__init__()
         self.backbone = backbone
-        self.use_hireg = bool(use_hireg)
-        self.hireg = HybridIREnhanceGate(channels=3, mid=int(hireg_mid)) if self.use_hireg else None
+        kind = frontend if frontend is not None else ("hireg" if use_hireg else "none")
+        self.frontend = RAIDFrontend(kind=kind, hireg_mid=int(hireg_mid))
+        self.use_hireg = self.frontend.enabled
+        # Back-compat attribute used by older scripts
+        self.hireg = self.frontend.module
         self.num_classes = int(num_classes) if num_classes is not None else 1
         self.last_hireg_stats: Dict[str, Any] = {}
         if self.num_classes > 1:
@@ -47,11 +51,8 @@ class RAIDNet(nn.Module):
             self.cls_head = None
 
     def forward(self, x: torch.Tensor, return_aux: bool = False):
-        if self.hireg is not None:
-            x, stats = self.hireg(x)
-            self.last_hireg_stats = {k: v.detach() for k, v in stats.items()}
-        else:
-            self.last_hireg_stats = {}
+        x, stats = self.frontend(x)
+        self.last_hireg_stats = {k: v.detach() for k, v in stats.items()}
 
         if self.cls_head is not None and hasattr(self.backbone, "forward_features"):
             detail_feat, stable_feat = self.backbone.forward_features(x)
@@ -82,14 +83,19 @@ class RAIDNet(nn.Module):
         return logits
 
     def switch_to_deploy(self):
-        if self.hireg is not None and hasattr(self.hireg, "switch_to_deploy"):
-            self.hireg.switch_to_deploy()
+        self.frontend.switch_to_deploy()
         if hasattr(self.backbone, "switch_to_deploy"):
             self.backbone.switch_to_deploy()
         return self
 
 
 def build_raidnet(cfg: dict, device: Optional[torch.device] = None) -> RAIDNet:
+    """Build RAID-Net.
+
+    Config keys:
+      - ``backbone`` / legacy ``aaai_model``: RIFTER AER factory block
+      - ``tie`` / ``raidnet``: ``use_hireg``, ``frontend`` (hireg|none), ``hireg_mid``, ``num_classes``
+    """
     backbone_cfg = dict(cfg.get("backbone", cfg.get("aaai_model", cfg.get("model", {}))))
     if not backbone_cfg.get("factory") and isinstance(cfg.get("backbone"), dict):
         backbone_cfg = dict(cfg["backbone"])
@@ -100,12 +106,14 @@ def build_raidnet(cfg: dict, device: Optional[torch.device] = None) -> RAIDNet:
     nc = tie_cfg.get("num_classes")
     if nc is None:
         nc = cfg.get("dataset", {}).get("num_classes") or cfg.get("nc", 1)
+    frontend = tie_cfg.get("frontend")
     use_hireg = bool(tie_cfg.get("use_hireg", True))
     model = RAIDNet(
         backbone=backbone,
         use_hireg=use_hireg,
         hireg_mid=int(tie_cfg.get("hireg_mid", 16)),
         num_classes=nc,
+        frontend=frontend,
     )
     if device is not None:
         model = model.to(device)

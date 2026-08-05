@@ -1,7 +1,7 @@
-# A0+curriculum — AAAI backbone + industrial noise curriculum (no HIREG)
+# A0+curriculum — RIFTER backbone + industrial noise curriculum (no HIREG)
 experiment:
   id: A0-curriculum
-  note: AERModel without HIREG; industrial corruption curriculum on
+  note: RIFTER AER without HIREG; industrial corruption curriculum on
 
 backbone:
   factory: make_budgeted_event_aer_calibrated

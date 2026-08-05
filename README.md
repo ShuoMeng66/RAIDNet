@@ -1,12 +1,13 @@
 # RAID-Net
 
-**R**obust **A**daptive **I**nfrared-**D**ominant Network — RGB–IR segmentation with HIREG front-end.
+**R**obust **A**daptive **I**nfrared-**D**ominant Network — RGB–IR segmentation with a HIREG front-end on top of a **RIFTER-Net AER backbone**.
 
 ```text
-RGB‖IR → HIREG → FiTConv encoders → AER evidence routing → conflict fusion → head
+RGB‖IR → [RAID] HIREG → [RIFTER] FiTConv encoders → AER evidence routing → conflict fusion → head
 ```
 
-Backbone factory locked to `make_budgeted_event_aer_calibrated` (**evidence routing**, not STMB/TVRB).
+- **RAID novelty:** HIREG frontend, industrial corruption curriculum, OHM / train–eval stack.
+- **Backbone (cite RIFTER-Net):** vendored under [`model/backbone/rifter/`](model/backbone/rifter/) (`make_budgeted_event_aer_calibrated`, evidence routing — not STMB/TVRB).
 
 ## Layout
 
@@ -14,15 +15,18 @@ Backbone factory locked to `make_budgeted_event_aer_calibrated` (**evidence rout
 RAIDNet/
   train.py
   requirements.txt
-  model/           # model.py + module/ (HIREG + backbone)
+  model/
+    model.py                 # RAIDNet wrapper
+    raid/                    # HIREG + RAIDFrontend (this work)
+    backbone/rifter/         # vendored RIFTER AER backbone
+    module/                  # thin import shims (legacy paths)
   data/
-    data/          # crack900, crack448, pst900, fmb
-    config/        # dataset YAML
-  config/          # method / ablation YAML
-  dataset/         # dataloaders
-  utils/           # loss, metrics, noise
+    data/                    # crack900, crack448, pst900, fmb (not in git)
+    config/                  # dataset YAML
+  config/                    # method / ablation YAML
+  dataset/
+  utils/
   scripts/
-    deploy/        # setup_env.sh / .bat
 ```
 
 ## Setup
@@ -35,7 +39,7 @@ bash scripts/deploy/setup_env.sh
 scripts\deploy\setup_env.bat
 ```
 
-Or: `pip install -r requirements.txt`
+Or: `pip install -r requirements.txt` (install a CUDA build of `torch` matching your driver).
 
 ## Data
 
@@ -47,27 +51,38 @@ python scripts\verify_data_layout.py
 ## Train (single-GPU)
 
 ```powershell
-python train.py --config config\A1-hireg-curriculum.yaml --data data\config\crack900.yaml --smoke
-python train.py --config config\A1-hireg-curriculum.yaml --data data\config\crack900.yaml
-python train.py --config config\A0-baseline-no-hireg.yaml --data data\config\pst900.yaml --max-steps 2
+python train.py --config config\A1-hireg-curriculum.yaml --data data\config\crack900.yaml --smoke --device 0
+python train.py --config config\A1-hireg-curriculum.yaml --data data\config\crack900.yaml --epochs 200 --device 0
 ```
 
-## Augment & TTA
+## Augment, OHM, Val
 
-- Train aug: [`utils/augment.py`](utils/augment.py) — flip / rot90 / scale / RGB–IR photometric（`train.augment`）
-- TTA: [`utils/tta.py`](utils/tta.py) — hflip / vflip / rot90 / multi-scale average（`eval.tta`；训练期 val **不用** TTA）
-- OHM: [`utils/ohm.py`](utils/ohm.py) — Online Hard Mining on pixel CE/BCE（`train.ohm`）
-- Val / best: [`utils/eval_loop.py`](utils/eval_loop.py) — GPU 侧累计指标；默认每 **5** epoch 验证一次（`train.eval_every_epochs`），末轮强制；按 `val_f1`（二值）/`val_miou`（多类）写 `best.pt` + `last.pt`
-
-```powershell
-python scripts\infer_tta.py --config config\A1-hireg-curriculum.yaml
-```
+- Train aug: [`utils/augment.py`](utils/augment.py) (`train.augment`)
+- TTA: [`utils/tta.py`](utils/tta.py) (`eval.tta`; **not** used during train val)
+- OHM: [`utils/ohm.py`](utils/ohm.py) (`train.ohm`)
+- Val / best: [`utils/eval_loop.py`](utils/eval_loop.py) — every `train.eval_every_epochs` (default 5); selects by `val_f1` / `val_miou`
 
 ## Ablation
 
-| Config | HIREG | curriculum |
-|--------|-------|------------|
-| `A0-baseline-no-hireg` | off | off |
-| `A0-curriculum` | off | on |
-| `A1-hireg` | on | off |
-| `A1-hireg-curriculum` | on | on |
+| Config | HIREG | curriculum | Meaning |
+|--------|-------|------------|---------|
+| `A0-baseline-no-hireg` | off | off | RIFTER-Net backbone |
+| `A0-curriculum` | off | on | + industrial curriculum |
+| `A1-hireg` | on | off | + HIREG |
+| `A1-hireg-curriculum` | on | on | full RAID recipe |
+
+```bash
+# tmux: run all four
+python scripts/run_ablation.py --data data/config/crack900.yaml --epochs 200 --device 0
+```
+
+### Re-evaluate checkpoints (after eval bugfix)
+
+Old logs may show locked `val_f1=0.5` / `val_iou=1/3` from a shared-tensor counter bug.
+Do **not** use those numbers in the paper. Recompute:
+
+```bash
+python scripts/reeval_checkpoints.py --data data/config/crack900.yaml --device 0
+```
+
+Writes `experiments/ablation_summary.csv`, per-run `metrics_{best,last}.json`, and `best_reeval.pt`.

@@ -220,16 +220,39 @@ def main():
     p.add_argument("--data", type=Path, default=None, help="Dataset yaml under data/config/")
     p.add_argument("--smoke", action="store_true", help="Synthetic smoke train")
     p.add_argument("--max-steps", type=int, default=0)
+    p.add_argument("--epochs", type=int, default=None, help="Override train.epochs in yaml")
+    p.add_argument(
+        "--device",
+        type=str,
+        default=None,
+        help="Device id or name: 0 / cuda:0 / cpu (default: cuda:0 if available else cpu)",
+    )
     args = p.parse_args()
 
     ablation = load_cfg(args.config)
     data_cfg = load_cfg(args.data) if args.data else {}
     cfg = merge_configs(ablation, data_cfg)
 
+    if args.epochs is not None:
+        cfg.setdefault("train", {})["epochs"] = int(args.epochs)
+
     seed = int(cfg.get("train", {}).get("seed", 42))
     set_seed(seed)
 
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    if args.device is None:
+        device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+    else:
+        d = str(args.device).strip()
+        if d.isdigit():
+            device = torch.device(f"cuda:{d}")
+        else:
+            device = torch.device(d)
+    if device.type == "cuda":
+        if not torch.cuda.is_available():
+            raise SystemExit(f"CUDA requested ({device}) but torch.cuda.is_available() is False")
+        torch.cuda.set_device(device)
+    print(f"[train] device={device}" + (f" ({torch.cuda.get_device_name(device)})" if device.type == "cuda" else ""))
+
     if "dataset" in cfg and "num_classes" in cfg["dataset"]:
         cfg.setdefault("tie", {})["num_classes"] = int(cfg["dataset"]["num_classes"])
 
@@ -270,7 +293,10 @@ def main():
         print(f"[train] OHM on keep_ratio={ohm_cfg.keep_ratio} min_kept={ohm_cfg.min_kept}")
     else:
         print("[train] OHM off (full-pixel loss)")
-    print(f"[train] eval_every_epochs={eval_every_epochs} eval_max_batches={eval_max_batches or 'all'}")
+    print(
+        f"[train] epochs={int(train_cfg.get('epochs', 1))} "
+        f"eval_every_epochs={eval_every_epochs} eval_max_batches={eval_max_batches or 'all'}"
+    )
 
     out = resolve_output_dir(
         train_cfg,

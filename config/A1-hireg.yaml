@@ -1,7 +1,7 @@
-# A1 — HIREG on (no industrial curriculum)
+# A1 — RAID HIREG on RIFTER backbone (no industrial curriculum)
 experiment:
   id: A1-hireg
-  note: HIREG (FFT x Wavelet x info-gate) without curriculum
+  note: HIREG frontend + RIFTER AER; curriculum off
 
 backbone:
   factory: make_budgeted_event_aer_calibrated

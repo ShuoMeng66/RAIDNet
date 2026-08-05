@@ -1,14 +1,19 @@
-"""RAID-Net modules: HIREG front-end + AER evidence-routing backbone blocks."""
+"""Legacy import path shims.
 
-from .hireg import HybridIREnhanceGate, HIREG
-from .fitconv import FiTConv2d
-from .descriptors import (
-    SpatialFrequencyGateDescriptor,
+Prefer:
+  - ``model.raid`` for HIREG / RAIDFrontend
+  - ``model.backbone.rifter`` for the RIFTER AER backbone
+"""
+
+from model.backbone.rifter.descriptors import (
     GradientDirectionPrior,
     SeamSuppressionGate,
+    SpatialFrequencyGateDescriptor,
 )
-from .morphology import EvidencePreservingMorphologyUpdate
-from .topology import TopologyEvidence, TopologyDirectionPrior
+from model.backbone.rifter.fitconv import FiTConv2d
+from model.backbone.rifter.morphology import EvidencePreservingMorphologyUpdate
+from model.backbone.rifter.topology import TopologyDirectionPrior, TopologyEvidence
+from model.raid.hireg import HIREG, HybridIREnhanceGate
 
 __all__ = [
     "HybridIREnhanceGate",

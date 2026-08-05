@@ -1,7 +1,7 @@
-# A1+curriculum — full TIE algorithm default
+# A1+curriculum — full RAID recipe default
 experiment:
   id: A1-hireg-curriculum
-  note: HIREG + industrial corruption curriculum (default TIE)
+  note: HIREG + industrial corruption curriculum (default RAID)
 
 backbone:
   factory: make_budgeted_event_aer_calibrated

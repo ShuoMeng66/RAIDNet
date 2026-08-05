@@ -13,7 +13,7 @@ sys.path.insert(0, str(_REPO))
 
 
 def test_hireg_and_fft():
-    from model.module.hireg import HybridIREnhanceGate, _FFTResidual
+    from model.raid.hireg import HybridIREnhanceGate, _FFTResidual
 
     m = HybridIREnhanceGate(channels=3, mid=8)
     x = torch.randn(2, 6, 63, 65)

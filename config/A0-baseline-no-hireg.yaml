@@ -1,7 +1,7 @@
-# A0 — AAAI backbone only (no HIREG)
+# A0 — RIFTER-Net backbone only (no HIREG frontend)
 experiment:
   id: A0-baseline-no-hireg
-  note: AERModel without HIREG front-end
+  note: RIFTER AER backbone without RAID HIREG frontend
 
 backbone:
   factory: make_budgeted_event_aer_calibrated
