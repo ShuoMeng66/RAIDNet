@@ -1,7 +1,7 @@
-# A0+curriculum — RIFTER backbone + industrial noise curriculum (no HIREG)
+# A0+curriculum — AER baseline + industrial noise curriculum (no HIREG)
 experiment:
   id: A0-curriculum
-  note: RIFTER AER without HIREG; industrial corruption curriculum on
+  note: AER + Sewn-FiTConv without HIREG; industrial corruption curriculum on
 
 backbone:
   factory: make_budgeted_event_aer_calibrated
@@ -17,6 +17,7 @@ backbone:
   use_reparam: true
   deploy_reparam: false
   use_fit_conv: true
+  fit_conv_mode: classic
   detail_conv_type: rgb_detail_fit_conv
   stable_conv_type: ir_thermal_fit_conv
 

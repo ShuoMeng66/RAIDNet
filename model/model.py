@@ -1,4 +1,4 @@
-"""RAID-Net: RAID frontend (HIREG) + RIFTER AER backbone + segmentation head."""
+"""RAID-Net: RAID frontend (HIREG) + AER backbone + segmentation head."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import Any, Dict, Optional
 import torch
 import torch.nn as nn
 
-from model.backbone.rifter.builder import build_model
+from model.backbone.aer.builder import build_model
 from model.raid.frontend import RAIDFrontend
 
 
@@ -19,7 +19,7 @@ def _decoder_channels(backbone: nn.Module) -> int:
 
 
 class RAIDNet(nn.Module):
-    """x (B,6,H,W) → RAID frontend → RIFTER backbone → logits."""
+    """x (B,6,H,W) → RAID frontend → AER backbone → logits."""
 
     def __init__(
         self,
@@ -34,7 +34,6 @@ class RAIDNet(nn.Module):
         kind = frontend if frontend is not None else ("hireg" if use_hireg else "none")
         self.frontend = RAIDFrontend(kind=kind, hireg_mid=int(hireg_mid))
         self.use_hireg = self.frontend.enabled
-        # Back-compat attribute used by older scripts
         self.hireg = self.frontend.module
         self.num_classes = int(num_classes) if num_classes is not None else 1
         self.last_hireg_stats: Dict[str, Any] = {}
@@ -93,8 +92,9 @@ def build_raidnet(cfg: dict, device: Optional[torch.device] = None) -> RAIDNet:
     """Build RAID-Net.
 
     Config keys:
-      - ``backbone`` / legacy ``aaai_model``: RIFTER AER factory block
-      - ``tie`` / ``raidnet``: ``use_hireg``, ``frontend`` (hireg|none), ``hireg_mid``, ``num_classes``
+      - ``backbone`` / legacy ``aaai_model``: AER factory block
+        (``fit_conv_mode``: classic|sewn)
+      - ``tie`` / ``raidnet``: ``use_hireg``, ``frontend``, ``hireg_mid``, ``num_classes``
     """
     backbone_cfg = dict(cfg.get("backbone", cfg.get("aaai_model", cfg.get("model", {}))))
     if not backbone_cfg.get("factory") and isinstance(cfg.get("backbone"), dict):
@@ -120,7 +120,6 @@ def build_raidnet(cfg: dict, device: Optional[torch.device] = None) -> RAIDNet:
     return model
 
 
-# Back-compat aliases
 TIEModelWrapper = RAIDNet
 build_tie_model = build_raidnet
 

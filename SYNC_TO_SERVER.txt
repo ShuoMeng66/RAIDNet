@@ -1,0 +1,31 @@
+RAID-Net sync pack (no-git server)
+=================================
+
+Overwrite these paths on the server (do NOT overwrite experiments/*/best.pt|last.pt):
+
+  model/                 # entire tree (aer rename + SewnFiTConv + raid/)
+  utils/eval_loop.py     # val metric bugfix (required for reeval)
+  train.py
+  scripts/reeval_checkpoints.py
+  scripts/run_ablation.py
+  scripts/selfcheck.py
+  config/                # fit_conv_mode classic vs sewn
+  README.md
+  SYNC_TO_SERVER.txt
+
+Then on server:
+
+  conda activate raidnet
+  cd /path/to/RAIDNet
+  python scripts/selfcheck.py
+  # Reeval EXISTING classic-weight ckpts (A0/A1 trained before sewn):
+  # keep yaml fit_conv_mode matching the ckpt structure (classic for old runs)
+  python scripts/reeval_checkpoints.py --data data/config/crack900.yaml --device 0
+
+Notes
+-----
+- Old train_log val_f1=0.5 was a shared-tensor bug; ignore those numbers.
+- New A1 configs use fit_conv_mode=sewn (structure != old A1 ckpts).
+  To reeval old A1 weights, temporarily set fit_conv_mode: classic in that yaml
+  OR rely on cfg saved inside the .pt (reeval loads ckpt cfg).
+- A0 stays classic for fair backbone baseline.

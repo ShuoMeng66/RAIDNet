@@ -1,6 +1,6 @@
-"""Shim â€” use ``model.backbone.rifter.descriptors``."""
+"""Shim — use ``model.backbone.aer.descriptors``."""
 
-from model.backbone.rifter.descriptors import (
+from model.backbone.aer.descriptors import (
     GradientDirectionPrior,
     SeamSuppressionGate,
     SpatialFrequencyGateDescriptor,

@@ -17,6 +17,7 @@ backbone:
   use_reparam: true
   deploy_reparam: false
   use_fit_conv: true
+  fit_conv_mode: sewn      # RAID sewing FiT: topo-gate + H/V knots + weave
   detail_conv_type: rgb_detail_fit_conv
   stable_conv_type: ir_thermal_fit_conv
 

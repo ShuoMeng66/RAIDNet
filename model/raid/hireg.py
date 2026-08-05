@@ -1,6 +1,6 @@
 """HIREG — Hybrid Infrared Residual Enhance Gate (RAID-Net frontend novelty).
 
-Single PnP IR-dominant front-end placed **before** the RIFTER-Net AER backbone:
+Single PnP IR-dominant front-end placed **before** the dual-stream AER backbone:
   - DeepRFT / Res-FFT (AAAI'23): learnable low/high frequency residual on IR
   - MLWNet Haar DWT (CVPR'24): oriented LL/LH/HL/HH residual on IR
   - Information gate (IDAG / channel-denoise motif): RGB–IR confidence gating

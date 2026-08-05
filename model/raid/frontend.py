@@ -1,4 +1,4 @@
-"""RAID-Net frontend API (novelty modules relative to RIFTER-Net backbone)."""
+"""RAID-Net frontend API (HIREG), placed before the AER backbone."""
 
 from __future__ import annotations
 

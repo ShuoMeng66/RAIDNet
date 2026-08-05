@@ -1,3 +1,3 @@
-"""Shim â€” use ``model.backbone.rifter.aer``."""
+"""Shim — use ``model.backbone.aer.aer``."""
 
-from model.backbone.rifter.aer import *  # noqa: F403
+from model.backbone.aer.aer import *  # noqa: F403

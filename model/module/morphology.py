@@ -1,5 +1,5 @@
-"""Shim â€” use ``model.backbone.rifter.morphology``."""
+"""Shim — use ``model.backbone.aer.morphology``."""
 
-from model.backbone.rifter.morphology import EvidencePreservingMorphologyUpdate
+from model.backbone.aer.morphology import EvidencePreservingMorphologyUpdate
 
 __all__ = ["EvidencePreservingMorphologyUpdate"]

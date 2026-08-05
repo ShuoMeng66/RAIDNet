@@ -1,7 +1,7 @@
-# A0 — RIFTER-Net backbone only (no HIREG frontend)
+# A0 — AER + Sewn-FiTConv baseline (no HIREG frontend)
 experiment:
   id: A0-baseline-no-hireg
-  note: RIFTER AER backbone without RAID HIREG frontend
+  note: Dual-stream AER + Sewn-FiTConv without HIREG
 
 backbone:
   factory: make_budgeted_event_aer_calibrated
@@ -17,6 +17,7 @@ backbone:
   use_reparam: true
   deploy_reparam: false
   use_fit_conv: true
+  fit_conv_mode: classic   # deformable FiT (baseline / old-ckpt compatible)
   detail_conv_type: rgb_detail_fit_conv
   stable_conv_type: ir_thermal_fit_conv
 

@@ -1,5 +1,10 @@
-"""Shim â€” use ``model.backbone.rifter.fitconv``."""
+"""Shim — use ``model.backbone.aer.fitconv``."""
 
-from model.backbone.rifter.fitconv import FiTConv2d
+from model.backbone.aer.fitconv import (
+    ClassicFiTConv2d,
+    FiTConv2d,
+    SewnFiTConv2d,
+    make_fit_refine,
+)
 
-__all__ = ["FiTConv2d"]
+__all__ = ["ClassicFiTConv2d", "FiTConv2d", "SewnFiTConv2d", "make_fit_refine"]

@@ -3,7 +3,7 @@ import math
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from model.backbone.rifter.base import ConvBNAct
+from model.backbone.aer.base import ConvBNAct
 
 
 class SpatialFrequencyGateDescriptor(nn.Module):
