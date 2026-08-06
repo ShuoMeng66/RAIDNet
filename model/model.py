@@ -1,4 +1,4 @@
-"""RAID-Net: RAID frontend (HIREG) + AER backbone + segmentation head."""
+"""RAID-Net: HIREG frontend + DualStreamTrunk + segmentation head."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import Any, Dict, Optional
 import torch
 import torch.nn as nn
 
-from model.backbone.aer.builder import build_model
+from model.backbone.trunk.builder import build_model
 from model.raid.frontend import RAIDFrontend
 
 
@@ -19,7 +19,7 @@ def _decoder_channels(backbone: nn.Module) -> int:
 
 
 class RAIDNet(nn.Module):
-    """x (B,6,H,W) → RAID frontend → AER backbone → logits."""
+    """x (B,6,H,W) → HIREG → DualStreamTrunk → logits."""
 
     def __init__(
         self,
@@ -89,29 +89,28 @@ class RAIDNet(nn.Module):
 
 
 def build_raidnet(cfg: dict, device: Optional[torch.device] = None) -> RAIDNet:
-    """Build RAID-Net.
+    """Build RAID-Net from yaml.
 
-    Config keys:
-      - ``backbone`` / legacy ``aaai_model``: AER factory block
-        (``fit_conv_mode``: classic|sewn)
-      - ``tie`` / ``raidnet``: ``use_hireg``, ``frontend``, ``hireg_mid``, ``num_classes``
+    Keys:
+      - ``backbone``: DualStreamTrunk factory block
+      - ``raid`` / ``tie``: ``use_hireg``, ``frontend``, ``hireg_mid``, ``num_classes``
     """
-    backbone_cfg = dict(cfg.get("backbone", cfg.get("aaai_model", cfg.get("model", {}))))
+    backbone_cfg = dict(cfg.get("backbone", cfg.get("model", {})))
     if not backbone_cfg.get("factory") and isinstance(cfg.get("backbone"), dict):
         backbone_cfg = dict(cfg["backbone"])
     if not backbone_cfg:
         backbone_cfg = dict(cfg)
     backbone = build_model(backbone_cfg)
-    tie_cfg = cfg.get("tie", cfg.get("raidnet", {}))
-    nc = tie_cfg.get("num_classes")
+    raid_cfg = cfg.get("raid", cfg.get("tie", {}))
+    nc = raid_cfg.get("num_classes")
     if nc is None:
         nc = cfg.get("dataset", {}).get("num_classes") or cfg.get("nc", 1)
-    frontend = tie_cfg.get("frontend")
-    use_hireg = bool(tie_cfg.get("use_hireg", True))
+    frontend = raid_cfg.get("frontend")
+    use_hireg = bool(raid_cfg.get("use_hireg", True))
     model = RAIDNet(
         backbone=backbone,
         use_hireg=use_hireg,
-        hireg_mid=int(tie_cfg.get("hireg_mid", 16)),
+        hireg_mid=int(raid_cfg.get("hireg_mid", 16)),
         num_classes=nc,
         frontend=frontend,
     )
@@ -120,7 +119,4 @@ def build_raidnet(cfg: dict, device: Optional[torch.device] = None) -> RAIDNet:
     return model
 
 
-TIEModelWrapper = RAIDNet
-build_tie_model = build_raidnet
-
-__all__ = ["RAIDNet", "build_raidnet", "TIEModelWrapper", "build_tie_model"]
+__all__ = ["RAIDNet", "build_raidnet"]

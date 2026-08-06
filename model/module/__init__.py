@@ -1,25 +1,25 @@
-"""Legacy import path shims. Prefer ``model.raid`` / ``model.backbone.aer``."""
+"""Legacy shims — prefer ``model.raid`` / ``model.backbone.trunk``."""
 
-from model.backbone.aer.descriptors import (
+from model.backbone.trunk.descriptors import (
     GradientDirectionPrior,
     SeamSuppressionGate,
     SpatialFrequencyGateDescriptor,
 )
-from model.backbone.aer.fitconv import ClassicFiTConv2d, FiTConv2d, SewnFiTConv2d
-from model.backbone.aer.morphology import EvidencePreservingMorphologyUpdate
-from model.backbone.aer.topology import TopologyDirectionPrior, TopologyEvidence
+from model.backbone.trunk.morphology import EvidencePreservingMorphologyUpdate
+from model.backbone.trunk.tkm import LegacySampleConv, TopologicalKnotConv, make_tkm
+from model.backbone.trunk.topology import ConnectivityDirectionPrior, ConnectivityPrior
 from model.raid.hireg import HIREG, HybridIREnhanceGate
 
 __all__ = [
     "HybridIREnhanceGate",
     "HIREG",
-    "ClassicFiTConv2d",
-    "FiTConv2d",
-    "SewnFiTConv2d",
+    "LegacySampleConv",
+    "TopologicalKnotConv",
+    "make_tkm",
     "SpatialFrequencyGateDescriptor",
     "GradientDirectionPrior",
     "SeamSuppressionGate",
     "EvidencePreservingMorphologyUpdate",
-    "TopologyEvidence",
-    "TopologyDirectionPrior",
+    "ConnectivityPrior",
+    "ConnectivityDirectionPrior",
 ]

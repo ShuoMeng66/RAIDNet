@@ -1,5 +1,5 @@
-"""Backbone package. Dual-stream AER lives under ``model.backbone.aer``."""
+"""Backbone package: ``model.backbone.trunk`` (DualStreamTrunk + TKM)."""
 
-from model.backbone.aer import build_model
+from model.backbone.trunk import build_model
 
 __all__ = ["build_model"]

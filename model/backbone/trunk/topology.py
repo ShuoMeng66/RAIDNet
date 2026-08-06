@@ -1,10 +1,10 @@
-"""Topology evidence modules (from RIFTER-Net / AAAI codebase)."""
+"""Connectivity priors for ModalEvidenceRouter."""
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
 
-class TopologyEvidence(nn.Module):
+class ConnectivityPrior(nn.Module):
     """轻量级TopFusion风格的空间拓扑证据，用于裂缝连通性
 
     Args:
@@ -104,8 +104,8 @@ class TopologyEvidence(nn.Module):
         }
 
 
-class TopologyDirectionPrior(nn.Module):
-    """单流方向先验，用于Topo-FiTConv的裂缝线证据
+class ConnectivityDirectionPrior(nn.Module):
+    """单流方向先验，用于Topo-TKM的裂缝线证据
 
     Args:
         kernel_size: 卷积核大小，默认5
@@ -114,7 +114,7 @@ class TopologyDirectionPrior(nn.Module):
 
     def __init__(self, kernel_size=5, eps=1e-6):
         super().__init__()
-        self.evidence = TopologyEvidence(kernel_size=kernel_size, eps=eps)
+        self.evidence = ConnectivityPrior(kernel_size=kernel_size, eps=eps)
 
     def forward(self, x):
         edge = self.evidence.edge_map(x)

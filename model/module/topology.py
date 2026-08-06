@@ -1,5 +1,5 @@
-"""Shim — use ``model.backbone.aer.topology``."""
+"""Shim â€” use ``model.backbone.trunk.topology``."""
 
-from model.backbone.aer.topology import TopologyDirectionPrior, TopologyEvidence
+from model.backbone.trunk.topology import ConnectivityDirectionPrior, ConnectivityPrior
 
-__all__ = ["TopologyEvidence", "TopologyDirectionPrior"]
+__all__ = ["ConnectivityPrior", "ConnectivityDirectionPrior"]

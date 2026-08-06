@@ -1,18 +1,12 @@
-# Method / ablation configs (`--config`)
+# Ablation configs
 
-| File | HIREG | curriculum | `fit_conv_mode` | Meaning |
-|------|-------|------------|-----------------|---------|
-| `A0-baseline-no-hireg.yaml` | off | off | classic | AER backbone baseline |
-| `A0-curriculum.yaml` | off | on | classic | + industrial curriculum |
-| `A1-hireg.yaml` | on | off | **sewn** | + HIREG + Sewn-FiTConv |
-| `A1-hireg-curriculum.yaml` | on | on | **sewn** | full RAID recipe |
+| File | HIREG | curriculum | `tkm_mode` |
+|------|-------|------------|------------|
+| `A0-baseline-no-hireg.yaml` | off | off | legacy |
+| `A0-curriculum.yaml` | off | on | legacy |
+| `A1-hireg.yaml` | on | off | knot |
+| `A1-hireg-curriculum.yaml` | on | on | knot |
 
-- **classic**: legacy deformable FiTConv (compatible with existing A0 checkpoints).
-- **sewn**: topology gate × H/V knot weave (+ optional FiT refine) — RAID encoder change.
-
-Dataset YAMLs: [`../data/config/`](../data/config/).
-
-Old `train_log.csv` `val_*` with locked `0.5 / 0.333` is invalid; use
-`python scripts/reeval_checkpoints.py ...` → `experiments/ablation_summary.csv`.
-Note: A1 sewn checkpoints are **not** weight-compatible with classic A1 runs;
-reeval of *old* A1 ckpts needs `fit_conv_mode: classic` temporarily or rebuild.
+- Factory: `dual_stream_trunk_calibrated`
+- Frontend block: `raid:` (`tie:` still accepted as alias)
+- `tkm_mode: knot` = TopologicalKnotConv; `legacy` = LegacySampleConv (old deformable sampler)

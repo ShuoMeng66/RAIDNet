@@ -1,7 +1,7 @@
 """形态学更新模块"""
 import torch
 import torch.nn as nn
-from model.backbone.aer.base import make_update_norm
+from model.backbone.trunk.base import make_update_norm
 
 
 class EvidencePreservingMorphologyUpdate(nn.Module):

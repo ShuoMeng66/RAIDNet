@@ -1,13 +1,13 @@
-"""Dual-stream AER evidence-routing backbone for RAID-Net.
+"""DualStreamTrunk — industrial RGB–IR dual-stream segmentation trunk.
 
-Lineage: adapted from a prior dual-stream AER design (cite in paper).
-RAID novelty: HIREG (model.raid), Sewn-FiTConv, curriculum / OHM.
+RAID-Net stack:
+  HIREG frontend (model.raid) -> TKM encoders -> ModalEvidenceRouter
+  -> ConflictAwareFusion -> optional DefectLayerRefine.
 
-Canonical forward (factory: make_budgeted_event_aer_calibrated):
-  RGB+IR -> Sewn-FiTConv encoders -> bottleneck -> decoder
-         -> AERBlock evidence routing at L4/L3/L2
-         -> conflict-guided fusion (+ optional CrackLayerRefine)
+Factory: make_dual_stream_trunk_calibrated / dual_stream_trunk_calibrated.
+STMB / TVRB bridges are disabled and removed from the build path.
 """
+
 
 
 from __future__ import annotations
@@ -18,75 +18,75 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from model.backbone.aer.base import ACRepConvBNAct, ConvBNAct, make_update_norm
-from model.backbone.aer.fitconv import ClassicFiTConv2d, FiTConv2d, SewnFiTConv2d, make_fit_refine
-from model.backbone.aer.morphology import EvidencePreservingMorphologyUpdate
-from model.backbone.aer.descriptors import (
+from model.backbone.trunk.base import ACRepConvBNAct, ConvBNAct, make_update_norm
+from model.backbone.trunk.tkm import LegacySampleConv, LegacySampleConv, TopologicalKnotConv, make_tkm
+from model.backbone.trunk.morphology import EvidencePreservingMorphologyUpdate
+from model.backbone.trunk.descriptors import (
     SpatialFrequencyGateDescriptor,
     GradientDirectionPrior,
     SeamSuppressionGate,
 )
-from model.backbone.aer.topology import TopologyEvidence, TopologyDirectionPrior
+from model.backbone.trunk.topology import ConnectivityPrior, ConnectivityDirectionPrior
 
 __all__ = [
-    "AERModel",
-    "AERBlock",
-    "make_budgeted_event_aer",
-    "make_budgeted_event_aer_calibrated",
+    "DualStreamTrunk",
+    "ModalEvidenceRouter",
+    "make_dual_stream_trunk",
+    "make_dual_stream_trunk_calibrated",
     "build_backbone",
 ]
 
 
-class RGBDetailFiTConvBlock(nn.Module):
-    """RGB-specific FiTConv block with difference cues and optional seam suppression."""
+class RGBDetailTKMBlock(nn.Module):
+    """RGB-specific TKM block with difference cues and optional seam suppression."""
 
     def __init__(
         self,
         in_channels,
         out_channels,
-        fit_conv_points=5,
+        tkm_points=5,
         use_seam_suppression=False,
-        use_prior_fit_conv=False,
-        use_topo_fit_conv=False,
+        use_prior_tkm=False,
+        use_topo_tkm=False,
         deg_weight=0.75,
-        topo_fit_weight=0.35,
+        topo_tkm_weight=0.35,
         prior_cell_size=7,
         prior_hidden_channels=8,
         use_consistency_guided=False,
         use_reparam=False,
         deploy_reparam=False,
-        fit_conv_mode="sewn",
+        tkm_mode="knot",
         knot_kernel=None,
     ):
         super().__init__()
         self.deg_weight = float(deg_weight)
-        self.topo_fit_weight = float(topo_fit_weight)
+        self.topo_tkm_weight = float(topo_tkm_weight)
         self.use_consistency_guided = bool(use_consistency_guided)
         self.deg_prior = (
             GradientDirectionPrior(cell_size=prior_cell_size, hidden_channels=prior_hidden_channels)
-            if use_prior_fit_conv
+            if use_prior_tkm
             else None
         )
-        self.topo_prior = TopologyDirectionPrior() if use_topo_fit_conv else None
+        self.topo_prior = ConnectivityDirectionPrior() if use_topo_tkm else None
         self.stem = ConvBNAct(in_channels, out_channels, 3, use_reparam=use_reparam, deploy=deploy_reparam)
         self.diff_proj = nn.Sequential(
             ConvBNAct(out_channels * 4, out_channels, 1),
             ConvBNAct(out_channels, out_channels, 3, use_reparam=use_reparam, deploy=deploy_reparam),
         )
-        self.refine = make_fit_refine(
+        self.refine = make_tkm(
             out_channels,
             out_channels,
-            mode=fit_conv_mode,
-            num_points=fit_conv_points,
+            mode=tkm_mode,
+            num_points=tkm_points,
             direction_adaptive=True,
             knot_kernel=knot_kernel,
         )
         self.shared_refine = (
-            make_fit_refine(
+            make_tkm(
                 out_channels,
                 out_channels,
-                mode=fit_conv_mode,
-                num_points=fit_conv_points,
+                mode=tkm_mode,
+                num_points=tkm_points,
                 direction_adaptive=True,
                 knot_kernel=knot_kernel,
             )
@@ -130,7 +130,7 @@ class RGBDetailFiTConvBlock(nn.Module):
         if self.deg_prior is not None:
             direction_prior = self.deg_prior(cue) * self.deg_weight
         if self.topo_prior is not None:
-            topo_prior = self.topo_prior(cue) * self.topo_fit_weight
+            topo_prior = self.topo_prior(cue) * self.topo_tkm_weight
             direction_prior = topo_prior if direction_prior is None else direction_prior + topo_prior
         private_refined = self.refine(cue, direction_prior=direction_prior)
         if self.use_consistency_guided and self.shared_refine is not None:
@@ -152,37 +152,37 @@ class RGBDetailFiTConvBlock(nn.Module):
         return feat + torch.sigmoid(self.scale) * refined
 
 
-class IRThermalFiTConvBlock(nn.Module):
-    """IR-specific FiTConv block using thermal contrast, polarity and low-frequency cues."""
+class IRThermalTKMBlock(nn.Module):
+    """IR-specific TKM block using thermal contrast, polarity and low-frequency cues."""
 
     def __init__(
         self,
         in_channels,
         out_channels,
-        fit_conv_points=5,
-        use_prior_fit_conv=False,
-        use_topo_fit_conv=False,
+        tkm_points=5,
+        use_prior_tkm=False,
+        use_topo_tkm=False,
         deg_weight=0.35,
-        topo_fit_weight=0.25,
+        topo_tkm_weight=0.25,
         prior_cell_size=7,
         prior_hidden_channels=8,
         use_consistency_guided=False,
         use_reparam=False,
         deploy_reparam=False,
         freq_size=8,
-        fit_conv_mode="sewn",
+        tkm_mode="knot",
         knot_kernel=None,
     ):
         super().__init__()
         self.deg_weight = float(deg_weight)
-        self.topo_fit_weight = float(topo_fit_weight)
+        self.topo_tkm_weight = float(topo_tkm_weight)
         self.use_consistency_guided = bool(use_consistency_guided)
         self.deg_prior = (
             GradientDirectionPrior(cell_size=prior_cell_size, hidden_channels=prior_hidden_channels)
-            if use_prior_fit_conv
+            if use_prior_tkm
             else None
         )
-        self.topo_prior = TopologyDirectionPrior() if use_topo_fit_conv else None
+        self.topo_prior = ConnectivityDirectionPrior() if use_topo_tkm else None
         self.stem = ConvBNAct(in_channels, out_channels, 3, use_reparam=use_reparam, deploy=deploy_reparam)
         self.contrast_proj = nn.Sequential(
             ConvBNAct(out_channels * 4, out_channels, 1),
@@ -194,20 +194,20 @@ class IRThermalFiTConvBlock(nn.Module):
             nn.Conv2d(out_channels, 1, kernel_size=1),
             nn.Sigmoid(),
         )
-        self.refine = make_fit_refine(
+        self.refine = make_tkm(
             out_channels,
             out_channels,
-            mode=fit_conv_mode,
-            num_points=fit_conv_points,
+            mode=tkm_mode,
+            num_points=tkm_points,
             direction_adaptive=True,
             knot_kernel=knot_kernel,
         )
         self.shared_refine = (
-            make_fit_refine(
+            make_tkm(
                 out_channels,
                 out_channels,
-                mode=fit_conv_mode,
-                num_points=fit_conv_points,
+                mode=tkm_mode,
+                num_points=tkm_points,
                 direction_adaptive=True,
                 knot_kernel=knot_kernel,
             )
@@ -258,7 +258,7 @@ class IRThermalFiTConvBlock(nn.Module):
         if self.deg_prior is not None:
             direction_prior = self.deg_prior(contrast_feat) * self.deg_weight
         if self.topo_prior is not None:
-            topo_prior = self.topo_prior(contrast_feat) * self.topo_fit_weight
+            topo_prior = self.topo_prior(contrast_feat) * self.topo_tkm_weight
             direction_prior = topo_prior if direction_prior is None else direction_prior + topo_prior
         private_refined = self.refine(contrast_feat, direction_prior=direction_prior)
         if self.use_consistency_guided and self.shared_refine is not None:
@@ -314,35 +314,35 @@ class LocalAgreementEstimator(nn.Module):
 
 
 class PlainEncoderBlock(nn.Module):
-    """普通卷积 encoder，可按配置打开 FiTConv 细长采样。"""
+    """普通卷积 encoder，可按配置打开 TKM 细长采样。"""
 
     def __init__(
         self,
         in_channels,
         out_channels,
-        use_fit_conv=False,
-        fit_conv_points=5,
-        directional_fit_conv=False,
-        use_topo_fit_conv=False,
-        topo_fit_weight=0.35,
+        use_tkm=False,
+        tkm_points=5,
+        directional_tkm=False,
+        use_topo_tkm=False,
+        topo_tkm_weight=0.35,
         use_reparam=False,
         deploy_reparam=False,
-        fit_conv_mode="sewn",
+        tkm_mode="knot",
         knot_kernel=None,
     ):
         super().__init__()
-        self.topo_prior = TopologyDirectionPrior() if (use_fit_conv and directional_fit_conv and use_topo_fit_conv) else None
-        self.topo_fit_weight = float(topo_fit_weight)
+        self.topo_prior = ConnectivityDirectionPrior() if (use_tkm and directional_tkm and use_topo_tkm) else None
+        self.topo_tkm_weight = float(topo_tkm_weight)
         refine = (
-            make_fit_refine(
+            make_tkm(
                 out_channels,
                 out_channels,
-                mode=fit_conv_mode,
-                num_points=fit_conv_points,
-                direction_adaptive=directional_fit_conv,
+                mode=tkm_mode,
+                num_points=tkm_points,
+                direction_adaptive=directional_tkm,
                 knot_kernel=knot_kernel,
             )
-            if use_fit_conv
+            if use_tkm
             else ConvBNAct(out_channels, out_channels, 3, use_reparam=use_reparam, deploy=deploy_reparam)
         )
         self.block = nn.Sequential(
@@ -352,10 +352,10 @@ class PlainEncoderBlock(nn.Module):
 
     def forward(self, x, agreement_map=None, shared_strength=0.0, private_strength=1.0):
         feat = self.block[0](x)
-        if isinstance(self.block[1], (ClassicFiTConv2d, SewnFiTConv2d)):
+        if isinstance(self.block[1], (LegacySampleConv, TopologicalKnotConv)):
             direction_prior = None
             if self.topo_prior is not None:
-                direction_prior = self.topo_prior(feat) * self.topo_fit_weight
+                direction_prior = self.topo_prior(feat) * self.topo_tkm_weight
             return self.block[1](feat, direction_prior=direction_prior)
         return self.block[1](feat)
 
@@ -363,96 +363,96 @@ def make_encoder_block(
     in_channels,
     out_channels,
     conv_type="auto",
-    use_fit_conv=False,
-    fit_conv_points=5,
-    directional_fit_conv=False,
+    use_tkm=False,
+    tkm_points=5,
+    directional_tkm=False,
     use_seam_suppression=False,
-    use_prior_fit_conv=False,
-    use_topo_fit_conv=False,
+    use_prior_tkm=False,
+    use_topo_tkm=False,
     deg_weight=0.0,
-    topo_fit_weight=0.35,
+    topo_tkm_weight=0.35,
     prior_cell_size=7,
     prior_hidden_channels=8,
     use_consistency_guided=False,
     use_reparam=False,
     deploy_reparam=False,
     gate_descriptor_freq_size=8,
-    fit_conv_mode="sewn",
+    tkm_mode="knot",
     knot_kernel=None,
 ):
     if conv_type in [None, "auto"]:
-        conv_type = "directional_fit_conv" if use_fit_conv and directional_fit_conv else "fit_conv" if use_fit_conv else "plain"
-    if conv_type == "rgb_detail_fit_conv":
-        return RGBDetailFiTConvBlock(
+        conv_type = "directional_tkm" if use_tkm and directional_tkm else "tkm" if use_tkm else "plain"
+    if conv_type == "rgb_detail_tkm":
+        return RGBDetailTKMBlock(
             in_channels,
             out_channels,
-            fit_conv_points=fit_conv_points,
+            tkm_points=tkm_points,
             use_seam_suppression=use_seam_suppression,
-            use_prior_fit_conv=use_prior_fit_conv,
-            use_topo_fit_conv=use_topo_fit_conv,
+            use_prior_tkm=use_prior_tkm,
+            use_topo_tkm=use_topo_tkm,
             deg_weight=deg_weight,
-            topo_fit_weight=topo_fit_weight,
+            topo_tkm_weight=topo_tkm_weight,
             prior_cell_size=prior_cell_size,
             prior_hidden_channels=prior_hidden_channels,
             use_consistency_guided=use_consistency_guided,
             use_reparam=use_reparam,
             deploy_reparam=deploy_reparam,
-            fit_conv_mode=fit_conv_mode,
+            tkm_mode=tkm_mode,
             knot_kernel=knot_kernel,
         )
-    if conv_type == "ir_thermal_fit_conv":
-        return IRThermalFiTConvBlock(
+    if conv_type == "ir_thermal_tkm":
+        return IRThermalTKMBlock(
             in_channels,
             out_channels,
-            fit_conv_points=fit_conv_points,
-            use_prior_fit_conv=use_prior_fit_conv,
-            use_topo_fit_conv=use_topo_fit_conv,
+            tkm_points=tkm_points,
+            use_prior_tkm=use_prior_tkm,
+            use_topo_tkm=use_topo_tkm,
             deg_weight=deg_weight,
-            topo_fit_weight=topo_fit_weight,
+            topo_tkm_weight=topo_tkm_weight,
             prior_cell_size=prior_cell_size,
             prior_hidden_channels=prior_hidden_channels,
             use_consistency_guided=use_consistency_guided,
             use_reparam=use_reparam,
             deploy_reparam=deploy_reparam,
             freq_size=gate_descriptor_freq_size,
-            fit_conv_mode=fit_conv_mode,
+            tkm_mode=tkm_mode,
             knot_kernel=knot_kernel,
         )
-    if conv_type == "directional_fit_conv":
+    if conv_type == "directional_tkm":
         return PlainEncoderBlock(
             in_channels,
             out_channels,
-            use_fit_conv=True,
-            fit_conv_points=fit_conv_points,
-            directional_fit_conv=True,
-            use_topo_fit_conv=use_topo_fit_conv,
-            topo_fit_weight=topo_fit_weight,
+            use_tkm=True,
+            tkm_points=tkm_points,
+            directional_tkm=True,
+            use_topo_tkm=use_topo_tkm,
+            topo_tkm_weight=topo_tkm_weight,
             use_reparam=use_reparam,
             deploy_reparam=deploy_reparam,
-            fit_conv_mode=fit_conv_mode,
+            tkm_mode=tkm_mode,
             knot_kernel=knot_kernel,
         )
-    if conv_type == "fit_conv":
+    if conv_type == "tkm":
         return PlainEncoderBlock(
             in_channels,
             out_channels,
-            use_fit_conv=True,
-            fit_conv_points=fit_conv_points,
-            directional_fit_conv=False,
+            use_tkm=True,
+            tkm_points=tkm_points,
+            directional_tkm=False,
             use_reparam=use_reparam,
             deploy_reparam=deploy_reparam,
-            fit_conv_mode=fit_conv_mode,
+            tkm_mode=tkm_mode,
             knot_kernel=knot_kernel,
         )
     return PlainEncoderBlock(
         in_channels,
         out_channels,
-        use_fit_conv=False,
-        fit_conv_points=fit_conv_points,
-        directional_fit_conv=False,
+        use_tkm=False,
+        tkm_points=tkm_points,
+        directional_tkm=False,
         use_reparam=use_reparam,
         deploy_reparam=deploy_reparam,
-        fit_conv_mode=fit_conv_mode,
+        tkm_mode=tkm_mode,
         knot_kernel=knot_kernel,
     )
 
@@ -498,7 +498,7 @@ class BilinearUpBlock(nn.Module):
         return self.fuse(torch.cat([skip, x], dim=1))
 
 
-class AERBlock(nn.Module):
+class ModalEvidenceRouter(nn.Module):
     """
     Dynamic asymmetric fusion driven by local cross-modal reliability.
 
@@ -575,7 +575,7 @@ class AERBlock(nn.Module):
         self.bag_suppress_discount = float(bag_suppress_discount)
         self.bag_trigger_gain = float(bag_trigger_gain)
         self.force_no_suppress = bool(force_no_suppress)
-        self.topo_evidence = TopologyEvidence() if self.use_topo_evidence else None
+        self.topo_evidence = ConnectivityPrior() if self.use_topo_evidence else None
         self.reliability_agreement = (
             LocalAgreementEstimator(
                 channels,
@@ -1246,7 +1246,7 @@ class FeatureFusionHead(nn.Module):
         return self.refine(torch.cat([attended, context], dim=1))
 
 
-class ConflictGuidedFusionHead(nn.Module):
+class ConflictAwareFusionHead(nn.Module):
     """Information-geometric conflict-aware fusion on mask probabilities."""
 
     def __init__(
@@ -1282,12 +1282,12 @@ class ConflictGuidedFusionHead(nn.Module):
 
     def forward(self, detail_feat, stable_feat, detail_logits=None, stable_logits=None):
         if detail_logits is None or stable_logits is None:
-            raise ValueError("ConflictGuidedFusionHead requires detail_logits and stable_logits.")
+            raise ValueError("ConflictAwareFusionHead requires detail_logits and stable_logits.")
         cues = self.make_cues(detail_logits, stable_logits, detail_feat.shape[-2:])
         return self.fusion(detail_feat, stable_feat, cues)
 
 
-class CrackLayerRefineBlock(nn.Module):
+class DefectLayerRefine(nn.Module):
     """Crack-guided high-to-low refinement inside each modal branch."""
 
     def __init__(
@@ -1489,24 +1489,24 @@ class CrackLayerRefineBlock(nn.Module):
         if not return_maps:
             return detail_out, stable_out
         stats = {
-            "layer_refine_detail_gate": detail_spatial.detach(),
-            "layer_refine_stable_gate": stable_spatial.detach(),
-            "layer_refine_crack_cue": crack_cue.detach(),
-            "layer_refine_detail_rate": detail_spatial.detach().mean(),
-            "layer_refine_stable_rate": stable_spatial.detach().mean(),
-            "layer_refine_scale": scale.detach(),
+            "defect_refine_detail_gate": detail_spatial.detach(),
+            "defect_refine_stable_gate": stable_spatial.detach(),
+            "defect_refine_crack_cue": crack_cue.detach(),
+            "defect_refine_detail_rate": detail_spatial.detach().mean(),
+            "defect_refine_stable_rate": stable_spatial.detach().mean(),
+            "defect_refine_scale": scale.detach(),
         }
         if self.mode == "semantic_gap":
             stats.update(
                 {
-                    "layer_refine_semantic_prob": semantic_prob.detach(),
-                    "layer_refine_gap_cue": gap_cue.detach(),
-                    "layer_refine_low_crack_cue": low_crack_cue.detach(),
-                    "layer_refine_straight_suppress": straight_suppress.detach(),
-                    "layer_refine_semantic_rate": semantic_prob.detach().mean(),
-                    "layer_refine_gap_rate": gap_cue.detach().mean(),
-                    "layer_refine_low_crack_rate": low_crack_cue.detach().mean(),
-                    "layer_refine_straight_suppress_rate": straight_suppress.detach().mean(),
+                    "defect_refine_semantic_prob": semantic_prob.detach(),
+                    "defect_refine_gap_cue": gap_cue.detach(),
+                    "defect_refine_low_crack_cue": low_crack_cue.detach(),
+                    "defect_refine_straight_suppress": straight_suppress.detach(),
+                    "defect_refine_semantic_rate": semantic_prob.detach().mean(),
+                    "defect_refine_gap_rate": gap_cue.detach().mean(),
+                    "defect_refine_low_crack_rate": low_crack_cue.detach().mean(),
+                    "defect_refine_straight_suppress_rate": straight_suppress.detach().mean(),
                 }
             )
         return detail_out, stable_out, stats
@@ -1543,7 +1543,7 @@ class ResidualCalibrationGate(nn.Module):
     a doubly-stochastic matrix. The output uses stream 0.
 
     Intended use:
-      - stabilize cross-modal residual updates in AER
+      - stabilize cross-modal residual updates in the router
       - preserve identity path at initialization
       - avoid large multi-stream memory overhead
     """
@@ -1600,9 +1600,9 @@ class ResidualCalibrationGate(nn.Module):
         return out
 
 
-class AERModel(nn.Module):
+class DualStreamTrunk(nn.Module):
     """
-    AER-ConvLite：普通卷积骨架 + 不对称双模态融合。
+    DualStreamTrunk-Lite：普通卷积骨架 + 不对称双模态融合。
 
     输入约定：
       x[:, 0:3] 是 detail/fine 模态
@@ -1621,15 +1621,15 @@ class AERModel(nn.Module):
         conflict_cue_channels=8,
         conflict_cue_weight=1.0,
         conflict_local_kernel=5,
-        use_fit_conv=False,
+        use_tkm=False,
         use_dynamic_sample=False,
-        fit_conv_points=5,
-        fit_conv_mode="sewn",
+        tkm_points=5,
+        tkm_mode="knot",
         knot_kernel=None,
         dysample_groups=4,
-        use_directional_fit_conv=False,
-        use_consistency_guided_fit_conv=False,
-        cg_fit_levels=None,
+        use_directional_tkm=False,
+        use_consistency_guided_tkm=False,
+        cg_tkm_levels=None,
         cg_agreement_channels=8,
         cg_agreement_local_kernel=5,
         cg_private_strengths=None,
@@ -1639,8 +1639,8 @@ class AERModel(nn.Module):
         gate_descriptor_freq_size=8,
         use_reparam=False,
         deploy_reparam=False,
-        detail_conv_type=None,
-        stable_conv_type=None,
+        detail_branch_type=None,
+        stable_branch_type=None,
         use_seam_suppression=False,
         use_cmo_bridge=False,
         cmo_max_offset=2.0,
@@ -1652,13 +1652,13 @@ class AERModel(nn.Module):
         trigger_hard_inference=True,
         trigger_block_size=1,
         evidence_routing_levels=None,
-        use_progressive_reliability_aer=False,
-        pr_aer_levels=None,
-        pr_aer_agreement_channels=8,
-        pr_aer_agreement_local_kernel=5,
-        pr_aer_stable_to_detail_cap=0.03,
-        pr_aer_reliability_bias=0.0,
-        pr_aer_suppress_reliability_discount=0.5,
+        use_progressive_reliability_router=False,
+        pr_router_levels=None,
+        pr_router_agreement_channels=8,
+        pr_router_agreement_local_kernel=5,
+        pr_router_stable_to_detail_cap=0.03,
+        pr_router_reliability_bias=0.0,
+        pr_router_suppress_reliability_discount=0.5,
         use_bag_boundary_prior_aer=False,
         bag_boundary_prior_levels=None,
         bag_boundary_hidden_channels=0,
@@ -1685,7 +1685,7 @@ class AERModel(nn.Module):
         mgu_rms_guard=True,
         mgu_rms_min=0.5,
         mgu_rms_max=1.5,
-        use_prior_fit_conv=False,
+        use_prior_tkm=False,
         prior_levels=None,
         detail_prior_weight=0.75,
         stable_prior_weight=0.35,
@@ -1697,22 +1697,22 @@ class AERModel(nn.Module):
         topo_evidence_weight=0.35,
         topo_trigger_weight=0.20,
         topo_suppress_weight=0.20,
-        use_topo_fit_conv=False,
-        topo_fit_levels=None,
-        topo_fit_weight=0.35,
-        use_crack_layer_refine=False,
-        crack_layer_refine_levels=None,
-        crack_layer_refine_mid_ratio=0.5,
-        crack_layer_refine_scale_init=-3.0,
-        crack_layer_refine_gate_bias=-1.0,
-        crack_layer_refine_detail_weight=1.0,
-        crack_layer_refine_stable_weight=1.0,
-        crack_layer_refine_mode="legacy",
-        crack_layer_refine_gap_weight=0.6,
-        crack_layer_refine_semantic_detach=True,
-        crack_layer_refine_straight_suppress_weight=0.35,
-        crack_layer_refine_max_scale=None,
-        crack_layer_refine_l2_stable_weight=None,
+        use_topo_tkm=False,
+        topo_tkm_levels=None,
+        topo_tkm_weight=0.35,
+        use_defect_layer_refine=False,
+        defect_refine_levels=None,
+        defect_refine_mid_ratio=0.5,
+        defect_refine_scale_init=-3.0,
+        defect_refine_gate_bias=-1.0,
+        defect_refine_detail_weight=1.0,
+        defect_refine_stable_weight=1.0,
+        defect_layer_refine_mode="legacy",
+        defect_refine_gap_weight=0.6,
+        defect_refine_semantic_detach=True,
+        defect_refine_straight_suppress_weight=0.35,
+        defect_refine_max_scale=None,
+        defect_refine_l2_stable_weight=None,
         use_token_mixer=False,
         token_mixer_insert="bottleneck_only",
         token_mixer_grid=8,
@@ -1739,7 +1739,7 @@ class AERModel(nn.Module):
         # RAID-Net lock: always evidence-routing; never STMB/TVRB/legacy bridges.
         if not use_evidence_routing:
             raise ValueError(
-                "use_evidence_routing must be True for RAID-Net (AER path). "
+                "use_evidence_routing must be True for RAID-Net (evidence-routing path). "
                 "Do not enable STMB bridges."
             )
         use_fourier_boundary_stmb = False
@@ -1758,27 +1758,27 @@ class AERModel(nn.Module):
             raise ValueError("OT alignment retired; use late or conflict_guided fusion.")
         if self.fusion_mode not in {"late", "conflict_guided"}:
             raise ValueError("Unsupported fusion_mode '%s'; use late or conflict_guided." % self.fusion_mode)
-        self.use_fit_conv = use_fit_conv
+        self.use_tkm = use_tkm
         self.use_dynamic_sample = use_dynamic_sample
-        self.use_directional_fit_conv = use_directional_fit_conv
-        self.use_consistency_guided_fit_conv = bool(use_consistency_guided_fit_conv and use_fit_conv)
+        self.use_directional_tkm = use_directional_tkm
+        self.use_consistency_guided_tkm = bool(use_consistency_guided_tkm and use_tkm)
         self.use_gate_descriptor = use_gate_descriptor
         self.use_reparam = use_reparam
-        self.detail_conv_type = detail_conv_type or "auto"
-        self.stable_conv_type = stable_conv_type or "auto"
+        self.detail_branch_type = detail_branch_type or "auto"
+        self.stable_branch_type = stable_branch_type or "auto"
         self.use_seam_suppression = use_seam_suppression
         self.use_cmo_bridge = use_cmo_bridge
         self.use_fourier_boundary_stmb = use_fourier_boundary_stmb
         self.use_evidence_routing = use_evidence_routing
         self.force_no_suppress = bool(force_no_suppress)
         self.evidence_routing_levels = set(evidence_routing_levels or [4, 3, 2, 1])
-        if isinstance(cg_fit_levels, int):
-            cg_fit_levels = [cg_fit_levels]
-        self.cg_fit_levels = set(cg_fit_levels or [1, 2, 3, 4])
-        self.use_progressive_reliability_aer = bool(use_progressive_reliability_aer and use_evidence_routing)
-        if isinstance(pr_aer_levels, int):
-            pr_aer_levels = [pr_aer_levels]
-        self.pr_aer_levels = set(pr_aer_levels or [4, 3, 2])
+        if isinstance(cg_tkm_levels, int):
+            cg_tkm_levels = [cg_tkm_levels]
+        self.cg_tkm_levels = set(cg_tkm_levels or [1, 2, 3, 4])
+        self.use_progressive_reliability_router = bool(use_progressive_reliability_router and use_evidence_routing)
+        if isinstance(pr_router_levels, int):
+            pr_router_levels = [pr_router_levels]
+        self.pr_router_levels = set(pr_router_levels or [4, 3, 2])
         self.use_bag_boundary_prior_aer = bool(use_bag_boundary_prior_aer and use_evidence_routing)
         if isinstance(bag_boundary_prior_levels, int):
             bag_boundary_prior_levels = [bag_boundary_prior_levels]
@@ -1797,21 +1797,21 @@ class AERModel(nn.Module):
         self.residual_calibration_iters = int(residual_calibration_iters)
         self.residual_calibration_identity_bias = float(residual_calibration_identity_bias)
         self.residual_calibration_eps = float(residual_calibration_eps)
-        self.use_prior_fit_conv = bool(use_prior_fit_conv)
+        self.use_prior_tkm = bool(use_prior_tkm)
         self.prior_levels = set(prior_levels or [2, 3, 4])
         self.use_topo_evidence = bool(use_topo_evidence)
         if isinstance(topo_evidence_levels, int):
             topo_evidence_levels = [topo_evidence_levels]
         self.topo_evidence_levels = set(topo_evidence_levels or [4, 3, 2])
-        self.use_topo_fit_conv = bool(use_topo_fit_conv)
-        if isinstance(topo_fit_levels, int):
-            topo_fit_levels = [topo_fit_levels]
-        self.topo_fit_levels = set(topo_fit_levels or [3, 2])
-        self.use_crack_layer_refine = bool(use_crack_layer_refine)
-        if isinstance(crack_layer_refine_levels, int):
-            crack_layer_refine_levels = [crack_layer_refine_levels]
-        self.crack_layer_refine_levels = set(crack_layer_refine_levels or [3, 2])
-        self.crack_layer_refine_mode = str(crack_layer_refine_mode or "legacy").lower()
+        self.use_topo_tkm = bool(use_topo_tkm)
+        if isinstance(topo_tkm_levels, int):
+            topo_tkm_levels = [topo_tkm_levels]
+        self.topo_tkm_levels = set(topo_tkm_levels or [3, 2])
+        self.use_defect_layer_refine = bool(use_defect_layer_refine)
+        if isinstance(defect_refine_levels, int):
+            defect_refine_levels = [defect_refine_levels]
+        self.defect_refine_levels = set(defect_refine_levels or [3, 2])
+        self.defect_layer_refine_mode = str(defect_layer_refine_mode or "legacy").lower()
         self.use_token_mixer = bool(use_token_mixer)
         self.use_refine_head = bool(use_refine_head)
         self.refine_residual_main_head = bool(refine_residual_main_head)
@@ -1819,11 +1819,11 @@ class AERModel(nn.Module):
         self.use_contour_prior_bottleneck = bool(use_contour_prior_bottleneck)
         self.use_stitch_bottleneck_guided_fusion = bool(use_stitch_bottleneck_guided_fusion)
         self.last_fusion_stats = []
-        self.last_layer_refine_stats = []
+        self.last_defect_refine_stats = []
         self.last_contour_prior_stats = []
         self.last_contour_prior_aux = None
         if prior_offset_gate:
-            print("[Enhanced-AER] prior_offset_gate=True is ignored in the stable-lite implementation.")
+            print("[DualStreamTrunk] prior_offset_gate=True is ignored in the stable-lite implementation.")
 
         def resolve_level_strengths(values, defaults):
             if values is None:
@@ -1846,41 +1846,41 @@ class AERModel(nn.Module):
             [0.20, 0.35, 0.85, 0.25],
         )
 
-        self.fit_conv_mode = str(fit_conv_mode or "sewn")
+        self.tkm_mode = str(tkm_mode or "knot")
         self.knot_kernel = knot_kernel
 
         def encoder_kwargs_for(level, stable_branch=False):
             return {
-                "use_fit_conv": use_fit_conv,
-                "fit_conv_points": fit_conv_points,
-                "directional_fit_conv": use_directional_fit_conv,
+                "use_tkm": use_tkm,
+                "tkm_points": tkm_points,
+                "directional_tkm": use_directional_tkm,
                 "use_seam_suppression": False if stable_branch else use_seam_suppression,
-                "use_prior_fit_conv": self.use_prior_fit_conv and (level in self.prior_levels),
-                "use_topo_fit_conv": self.use_topo_fit_conv and (level in self.topo_fit_levels),
+                "use_prior_tkm": self.use_prior_tkm and (level in self.prior_levels),
+                "use_topo_tkm": self.use_topo_tkm and (level in self.topo_tkm_levels),
                 "deg_weight": stable_prior_weight if stable_branch else detail_prior_weight,
-                "topo_fit_weight": topo_fit_weight,
+                "topo_tkm_weight": topo_tkm_weight,
                 "prior_cell_size": prior_cell_size,
                 "prior_hidden_channels": prior_hidden_channels,
-                "use_consistency_guided": self.use_consistency_guided_fit_conv and (level in self.cg_fit_levels),
+                "use_consistency_guided": self.use_consistency_guided_tkm and (level in self.cg_tkm_levels),
                 "use_reparam": use_reparam,
                 "deploy_reparam": deploy_reparam,
                 "gate_descriptor_freq_size": gate_descriptor_freq_size,
-                "fit_conv_mode": self.fit_conv_mode,
+                "tkm_mode": self.tkm_mode,
                 "knot_kernel": self.knot_kernel,
             }
 
-        self.detail_enc1 = make_encoder_block(3, c1, self.detail_conv_type, **encoder_kwargs_for(1, False))
-        self.detail_enc2 = make_encoder_block(c1, c2, self.detail_conv_type, **encoder_kwargs_for(2, False))
-        self.detail_enc3 = make_encoder_block(c2, c3, self.detail_conv_type, **encoder_kwargs_for(3, False))
-        self.detail_enc4 = make_encoder_block(c3, c4, self.detail_conv_type, **encoder_kwargs_for(4, False))
+        self.detail_enc1 = make_encoder_block(3, c1, self.detail_branch_type, **encoder_kwargs_for(1, False))
+        self.detail_enc2 = make_encoder_block(c1, c2, self.detail_branch_type, **encoder_kwargs_for(2, False))
+        self.detail_enc3 = make_encoder_block(c2, c3, self.detail_branch_type, **encoder_kwargs_for(3, False))
+        self.detail_enc4 = make_encoder_block(c3, c4, self.detail_branch_type, **encoder_kwargs_for(4, False))
 
-        self.stable_enc1 = make_encoder_block(3, c1, self.stable_conv_type, **encoder_kwargs_for(1, True))
-        self.stable_enc2 = make_encoder_block(c1, c2, self.stable_conv_type, **encoder_kwargs_for(2, True))
-        self.stable_enc3 = make_encoder_block(c2, c3, self.stable_conv_type, **encoder_kwargs_for(3, True))
-        self.stable_enc4 = make_encoder_block(c3, c4, self.stable_conv_type, **encoder_kwargs_for(4, True))
+        self.stable_enc1 = make_encoder_block(3, c1, self.stable_branch_type, **encoder_kwargs_for(1, True))
+        self.stable_enc2 = make_encoder_block(c1, c2, self.stable_branch_type, **encoder_kwargs_for(2, True))
+        self.stable_enc3 = make_encoder_block(c2, c3, self.stable_branch_type, **encoder_kwargs_for(3, True))
+        self.stable_enc4 = make_encoder_block(c3, c4, self.stable_branch_type, **encoder_kwargs_for(4, True))
 
         def make_stage_agreement(level, in_channels):
-            if not (self.use_consistency_guided_fit_conv and level in self.cg_fit_levels):
+            if not (self.use_consistency_guided_tkm and level in self.cg_tkm_levels):
                 return None
             return LocalAgreementEstimator(
                 in_channels,
@@ -1942,11 +1942,11 @@ class AERModel(nn.Module):
                 "topo_evidence_weight": topo_evidence_weight,
                 "topo_trigger_weight": topo_trigger_weight,
                 "topo_suppress_weight": topo_suppress_weight,
-                "reliability_cue_channels": pr_aer_agreement_channels,
-                "reliability_local_kernel": pr_aer_agreement_local_kernel,
-                "stable_to_detail_cap": pr_aer_stable_to_detail_cap,
-                "reliability_bias": pr_aer_reliability_bias,
-                "suppress_reliability_discount": pr_aer_suppress_reliability_discount,
+                "reliability_cue_channels": pr_router_agreement_channels,
+                "reliability_local_kernel": pr_router_agreement_local_kernel,
+                "stable_to_detail_cap": pr_router_stable_to_detail_cap,
+                "reliability_bias": pr_router_reliability_bias,
+                "suppress_reliability_discount": pr_router_suppress_reliability_discount,
                 "bag_boundary_hidden_channels": bag_boundary_hidden_channels,
                 "bag_detail_gain": bag_detail_gain,
                 "bag_stable_to_detail_discount": bag_stable_to_detail_discount,
@@ -1964,12 +1964,12 @@ class AERModel(nn.Module):
                 route_kwargs["use_mgu_update"] = self.use_mgu_aer and (level in self.mgu_levels)
                 route_kwargs["use_topo_evidence"] = self.use_topo_evidence and (level in self.topo_evidence_levels)
                 route_kwargs["use_progressive_reliability"] = (
-                    self.use_progressive_reliability_aer and (level in self.pr_aer_levels)
+                    self.use_progressive_reliability_router and (level in self.pr_router_levels)
                 )
                 route_kwargs["use_bag_boundary_prior"] = (
                     self.use_bag_boundary_prior_aer and (level in self.bag_boundary_prior_levels)
                 )
-                return AERBlock(level_channels, **route_kwargs)
+                return ModalEvidenceRouter(level_channels, **route_kwargs)
 
             self.evidence_route4 = (
                 make_evidence_route(4, c4)
@@ -2000,30 +2000,30 @@ class AERModel(nn.Module):
             self.stable1_to_detail4 = IdentityBridge()
 
         refine_kwargs = {
-            "mid_ratio": crack_layer_refine_mid_ratio,
-            "scale_init": crack_layer_refine_scale_init,
-            "gate_bias": crack_layer_refine_gate_bias,
-            "detail_gate_weight": crack_layer_refine_detail_weight,
-            "stable_gate_weight": crack_layer_refine_stable_weight,
-            "mode": self.crack_layer_refine_mode,
-            "gap_weight": crack_layer_refine_gap_weight,
-            "semantic_detach": crack_layer_refine_semantic_detach,
-            "straight_suppress_weight": crack_layer_refine_straight_suppress_weight,
-            "max_scale": crack_layer_refine_max_scale,
+            "mid_ratio": defect_refine_mid_ratio,
+            "scale_init": defect_refine_scale_init,
+            "gate_bias": defect_refine_gate_bias,
+            "detail_gate_weight": defect_refine_detail_weight,
+            "stable_gate_weight": defect_refine_stable_weight,
+            "mode": self.defect_layer_refine_mode,
+            "gap_weight": defect_refine_gap_weight,
+            "semantic_detach": defect_refine_semantic_detach,
+            "straight_suppress_weight": defect_refine_straight_suppress_weight,
+            "max_scale": defect_refine_max_scale,
             "use_reparam": use_reparam,
             "deploy_reparam": deploy_reparam,
         }
         self.layer_refine3 = (
-            CrackLayerRefineBlock(c4, c3, **refine_kwargs)
-            if self.use_crack_layer_refine and 3 in self.crack_layer_refine_levels
+            DefectLayerRefine(c4, c3, **refine_kwargs)
+            if self.use_defect_layer_refine and 3 in self.defect_refine_levels
             else None
         )
         refine2_kwargs = dict(refine_kwargs)
-        if crack_layer_refine_l2_stable_weight is not None:
-            refine2_kwargs["stable_gate_weight"] = crack_layer_refine_l2_stable_weight
+        if defect_refine_l2_stable_weight is not None:
+            refine2_kwargs["stable_gate_weight"] = defect_refine_l2_stable_weight
         self.layer_refine2 = (
-            CrackLayerRefineBlock(c3, c2, **refine2_kwargs)
-            if self.use_crack_layer_refine and 2 in self.crack_layer_refine_levels
+            DefectLayerRefine(c3, c2, **refine2_kwargs)
+            if self.use_defect_layer_refine and 2 in self.defect_refine_levels
             else None
         )
 
@@ -2032,7 +2032,7 @@ class AERModel(nn.Module):
         self.stable_mask_head = nn.Conv2d(c1, 1, 1)
 
         if self.fusion_mode == "conflict_guided":
-            self.fusion_head = ConflictGuidedFusionHead(
+            self.fusion_head = ConflictAwareFusionHead(
                 c1,
                 1,
                 cue_channels=max(1, int(conflict_cue_channels)),
@@ -2065,13 +2065,13 @@ class AERModel(nn.Module):
             self.srf_scale = None
 
         self.presence_head = PresenceHead(c1 * 2, max(c1, 16))
-        self.model_name = "AERModel"
+        self.model_name = "DualStreamTrunk"
         extras = []
-        if use_fit_conv:
-            extras.append("FiTConv")
-        if self.use_consistency_guided_fit_conv:
-            extras.append("CGFiTConv")
-        if use_directional_fit_conv:
+        if use_tkm:
+            extras.append("TKM")
+        if self.use_consistency_guided_tkm:
+            extras.append("CGTKM")
+        if use_directional_tkm:
             extras.append("Directional")
         if use_dynamic_sample:
             extras.append("DynamicSample")
@@ -2080,25 +2080,25 @@ class AERModel(nn.Module):
         if use_fourier_boundary_stmb:
             extras.append("FBCA-STMB")
         if use_evidence_routing:
-            extras.append("AER")
-        if self.use_progressive_reliability_aer:
-            extras.append("PRAER")
+            extras.append("MER")
+        if self.use_progressive_reliability_router:
+            extras.append("PR-Router")
         if self.use_bag_boundary_prior_aer:
-            extras.append("BagAER")
+            extras.append("BagRouter")
         if self.use_mgu_aer:
-            extras.append("EP-MGU-AER")
+            extras.append("EP-MGU-Router")
         if use_event_trigger:
             extras.append("BE")
         if self.use_residual_calibration and ("aer" in self.residual_calibration_insert):
             extras.append("ResidualCalib")
-        if self.use_prior_fit_conv:
+        if self.use_prior_tkm:
             extras.append("PriorDir")
         if self.use_topo_evidence:
-            extras.append("TopoAER")
-        if self.use_topo_fit_conv:
+            extras.append("TopoRouter")
+        if self.use_topo_tkm:
             extras.append("TopoFiT")
-        if self.use_crack_layer_refine:
-            extras.append("CGLRv2" if self.crack_layer_refine_mode == "semantic_gap" else "CGLR")
+        if self.use_defect_layer_refine:
+            extras.append("CGLRv2" if self.defect_layer_refine_mode == "semantic_gap" else "CGLR")
         if self.use_token_mixer:
             extras.append("TokenMix")
         if self.use_refine_head:
@@ -2113,10 +2113,10 @@ class AERModel(nn.Module):
             extras.append("ConflictFusion")
         if use_reparam:
             extras.append("Reparam")
-        if self.detail_conv_type not in [None, "auto"]:
-            extras.append("D=%s" % self.detail_conv_type)
-        if self.stable_conv_type not in [None, "auto"]:
-            extras.append("S=%s" % self.stable_conv_type)
+        if self.detail_branch_type not in [None, "auto"]:
+            extras.append("D=%s" % self.detail_branch_type)
+        if self.stable_branch_type not in [None, "auto"]:
+            extras.append("S=%s" % self.stable_branch_type)
         if use_seam_suppression:
             extras.append("Seam")
         if use_cmo_bridge:
@@ -2227,7 +2227,7 @@ class AERModel(nn.Module):
             return_maps=True,
         )
         stats["level"] = level
-        self.last_layer_refine_stats.append(stats)
+        self.last_defect_refine_stats.append(stats)
         return low_detail, low_stable
 
     def record_contour_prior(self, aux):
@@ -2240,13 +2240,13 @@ class AERModel(nn.Module):
 
     def forward_features(self, x, return_levels=False):
         self.last_fusion_stats = []
-        self.last_layer_refine_stats = []
+        self.last_defect_refine_stats = []
         self.last_contour_prior_stats = []
         self.last_contour_prior_aux = None
         detail = x[:, :3]
         stable = x[:, 3:6]
 
-        if self.use_consistency_guided_fit_conv:
+        if self.use_consistency_guided_tkm:
             d1, d2, d3, d4, s1, s2, s3, s4 = self.encode_pair(detail, stable)
         else:
             d1, d2, d3, d4 = self.encode_detail(detail)
@@ -2351,7 +2351,7 @@ class AERModel(nn.Module):
             "stable_logits": stable_logits,
             "cls_logits": self.presence_head(fused_feat),
             "fusion_stats": self.last_fusion_stats,
-            "layer_refine_stats": self.last_layer_refine_stats,
+            "defect_refine_stats": self.last_defect_refine_stats,
             "contour_prior_stats": self.last_contour_prior_stats,
             "variant": self.variant,
         }
@@ -2369,19 +2369,19 @@ class AERModel(nn.Module):
         return self
 
 
-def make_budgeted_event_aer():
-    return AERModel(
+def make_dual_stream_trunk():
+    return DualStreamTrunk(
         bridge_mode="plain",
         refiner_mode="plain",
         fusion_mode="conflict_guided",
         conflict_cue_channels=8,
         conflict_cue_weight=1.0,
         conflict_local_kernel=5,
-        use_fit_conv=True,
+        use_tkm=True,
         use_dynamic_sample=False,
-        use_directional_fit_conv=True,
-        detail_conv_type="rgb_detail_fit_conv",
-        stable_conv_type="ir_thermal_fit_conv",
+        use_directional_tkm=True,
+        detail_branch_type="rgb_detail_tkm",
+        stable_branch_type="ir_thermal_tkm",
         use_evidence_routing=True,
         use_event_trigger=True,
         evidence_routing_levels=[4, 3, 2],
@@ -2393,19 +2393,19 @@ def make_budgeted_event_aer():
     )
 
 
-def make_budgeted_event_aer_calibrated():
-    return AERModel(
+def make_dual_stream_trunk_calibrated():
+    return DualStreamTrunk(
         bridge_mode="plain",
         refiner_mode="plain",
         fusion_mode="conflict_guided",
         conflict_cue_channels=8,
         conflict_cue_weight=1.0,
         conflict_local_kernel=5,
-        use_fit_conv=True,
+        use_tkm=True,
         use_dynamic_sample=False,
-        use_directional_fit_conv=True,
-        detail_conv_type="rgb_detail_fit_conv",
-        stable_conv_type="ir_thermal_fit_conv",
+        use_directional_tkm=True,
+        detail_branch_type="rgb_detail_tkm",
+        stable_branch_type="ir_thermal_tkm",
         use_evidence_routing=True,
         use_event_trigger=True,
         evidence_routing_levels=[4, 3, 2],
@@ -2423,5 +2423,5 @@ def make_budgeted_event_aer_calibrated():
 
 
 def build_backbone(**kwargs):
-    """Preferred RAID-Net entry: calibrated AER (evidence routing, no STMB)."""
-    return make_budgeted_event_aer_calibrated()
+    """Preferred RAID-Net entry: calibrated dual-stream trunk (evidence routing, no STMB)."""
+    return make_dual_stream_trunk_calibrated()

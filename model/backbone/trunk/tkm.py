@@ -1,10 +1,10 @@
-"""Encoder refine operators for the dual-stream AER backbone.
+"""Encoder refine operators for the dual-stream trunk backbone.
 
-- ``FiTConv2d`` / ``ClassicFiTConv2d``: legacy linear deformable sampling (A0 / old ckpts).
-- ``SewnFiTConv2d``: RAID sewing block — topology gate + H/V depthwise knots + weave
+- ``LegacySampleConv`` / ``LegacySampleConv``: legacy linear deformable sampling (A0 / old ckpts).
+- ``TopologicalKnotConv``: RAID sewing block — topology gate + H/V depthwise knots + weave
   + residual. Motif inspired by asymmetric knot weaving with dynamic topology gating.
 
-Use ``make_fit_refine(..., mode='classic'|'sewn')`` at call sites.
+Use ``make_tkm(..., mode='legacy'|'sewn')`` at call sites.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 
-class ClassicFiTConv2d(nn.Module):
+class LegacySampleConv(nn.Module):
     """Legacy linear deformable conv with optional direction-adaptive patterns."""
 
     def __init__(
@@ -122,7 +122,7 @@ class ClassicFiTConv2d(nn.Module):
 
 
 # Historical name for classic operator (A0 / checkpoint reeval)
-FiTConv2d = ClassicFiTConv2d
+LegacySampleConv = LegacySampleConv
 
 
 def _knot_kernel(num_points: int) -> int:
@@ -132,13 +132,13 @@ def _knot_kernel(num_points: int) -> int:
     return k
 
 
-class SewnFiTConv2d(nn.Module):
+class TopologicalKnotConv(nn.Module):
     """Topology-gated H/V knot weave (+ optional classic FiT refine).
 
     X → entry → t_mask (topo gate)
              → H-knot (1×k DW) ∥ V-knot (k×1 DW) → weave
              → residual + weave ⊗ t_mask
-             → optional ClassicFiTConv2d refine
+             → optional LegacySampleConv refine
     """
 
     def __init__(
@@ -155,7 +155,7 @@ class SewnFiTConv2d(nn.Module):
         use_fit_refine: bool = True,
     ):
         super().__init__()
-        del groups  # kept for API parity with FiTConv2d
+        del groups  # kept for API parity with LegacySampleConv
         self.in_channels = int(in_channels)
         self.out_channels = int(out_channels)
         self.stride = int(stride)
@@ -203,7 +203,7 @@ class SewnFiTConv2d(nn.Module):
 
         self.fit_refine = None
         if use_fit_refine:
-            self.fit_refine = ClassicFiTConv2d(
+            self.fit_refine = LegacySampleConv(
                 self.out_channels,
                 self.out_channels,
                 num_points=num_points,
@@ -242,19 +242,19 @@ class SewnFiTConv2d(nn.Module):
         return out
 
 
-def make_fit_refine(
+def make_tkm(
     in_channels: int,
     out_channels: int,
     *,
-    mode: str = "classic",
+    mode: str = "knot",
     num_points: int = 5,
     direction_adaptive: bool = True,
     knot_kernel: Optional[int] = None,
     use_fit_refine: bool = True,
 ):
-    mode = str(mode or "classic").lower()
-    if mode in {"sewn", "sew", "sewn_fit", "topology_sewn"}:
-        return SewnFiTConv2d(
+    mode = str(mode or "knot").lower()
+    if mode in {"knot", "sew", "sewn", "tkm", "topology_knot"}:
+        return TopologicalKnotConv(
             in_channels,
             out_channels,
             num_points=num_points,
@@ -262,7 +262,7 @@ def make_fit_refine(
             knot_kernel=knot_kernel,
             use_fit_refine=use_fit_refine,
         )
-    return ClassicFiTConv2d(
+    return LegacySampleConv(
         in_channels,
         out_channels,
         num_points=num_points,
@@ -270,4 +270,4 @@ def make_fit_refine(
     )
 
 
-__all__ = ["ClassicFiTConv2d", "FiTConv2d", "SewnFiTConv2d", "make_fit_refine"]
+__all__ = ["LegacySampleConv", "LegacySampleConv", "TopologicalKnotConv", "make_tkm"]

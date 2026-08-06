@@ -22,7 +22,7 @@ python scripts/reeval_checkpoints.py --data data/config/crack900.yaml --device 0
 
 | Run | Backbone | HIREG | curriculum |
 |-----|----------|-------|------------|
-| A0-baseline-no-hireg | RIFTER AER | off | off |
-| A0-curriculum | RIFTER AER | off | on |
-| A1-hireg | RIFTER AER | on | off |
-| A1-hireg-curriculum | RIFTER AER | on | on |
+| A0-baseline-no-hireg | prior work AER | off | off |
+| A0-curriculum | prior work AER | off | on |
+| A1-hireg | prior work AER | on | off |
+| A1-hireg-curriculum | prior work AER | on | on |

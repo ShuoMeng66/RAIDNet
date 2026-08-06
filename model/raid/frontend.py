@@ -1,4 +1,4 @@
-"""RAID-Net frontend API (HIREG), placed before the AER backbone."""
+"""RAID-Net frontend API (HIREG), placed before the dual-stream trunk."""
 
 from __future__ import annotations
 

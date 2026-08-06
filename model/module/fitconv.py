@@ -1,10 +1,5 @@
-"""Shim — use ``model.backbone.aer.fitconv``."""
+"""Shim â€” use ``model.backbone.trunk.tkm``."""
 
-from model.backbone.aer.fitconv import (
-    ClassicFiTConv2d,
-    FiTConv2d,
-    SewnFiTConv2d,
-    make_fit_refine,
-)
+from model.backbone.trunk.tkm import LegacySampleConv, TopologicalKnotConv, make_tkm
 
-__all__ = ["ClassicFiTConv2d", "FiTConv2d", "SewnFiTConv2d", "make_fit_refine"]
+__all__ = ["LegacySampleConv", "TopologicalKnotConv", "make_tkm"]

@@ -1,6 +1,6 @@
-"""Shim — use ``model.backbone.aer.descriptors``."""
+"""Shim ï¿½ use ``model.backbone.trunk.descriptors``."""
 
-from model.backbone.aer.descriptors import (
+from model.backbone.trunk.descriptors import (
     GradientDirectionPrior,
     SeamSuppressionGate,
     SpatialFrequencyGateDescriptor,

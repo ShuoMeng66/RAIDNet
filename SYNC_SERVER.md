@@ -1,9 +1,9 @@
 RAID-Net sync pack (no-git server)
 =================================
 
-Overwrite these paths on the server (do NOT overwrite experiments/*/best.pt|last.pt):
+Overwrite on server (do NOT overwrite experiments/*/best.pt|last.pt):
 
-  model/                 # entire tree (aer + Sewn-FiTConv + raid/)
+  model/                 # entire tree (trunk + TKM + raid/)
   utils/eval_loop.py
   train.py
   scripts/reeval_checkpoints.py
@@ -11,7 +11,7 @@ Overwrite these paths on the server (do NOT overwrite experiments/*/best.pt|last
   scripts/selfcheck.py
   config/
   README.md
-  SYNC_SERVER.md
+  MODULE_AUDIT.md
   SYNC_TO_SERVER.txt
 
 Then:
@@ -19,9 +19,10 @@ Then:
   conda activate raidnet
   cd /path/to/RAIDNet
   python scripts/selfcheck.py
+  python train.py --config config/A1-hireg-curriculum.yaml --data data/config/crack900.yaml --smoke --device 0
 
 Notes
 -----
-- Old train_log val_f1=0.5 was a shared-tensor eval bug; ignore those numbers.
-- Default fit_conv_mode is sewn (new RAID operator). Old ckpts need fit_conv_mode: classic to load.
-- Fresh ablation train required for Sewn-FiTConv numbers.
+- Names are fully TIE-packaged: DualStreamTrunk / TKM / ModalEvidenceRouter (no AER/FiT/RIFTER).
+- Old AER/FiT checkpoints will not load; retrain for knot-TKM + HIREG results.
+- See MODULE_AUDIT.md for retained vs cancelled modules.

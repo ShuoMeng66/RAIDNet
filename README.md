@@ -1,18 +1,19 @@
 # RAID-Net
 
-**R**obust **A**daptive **I**nfrared-**D**ominant Network — RGB–IR segmentation.
+**R**obust **A**daptive **I**nfrared-**D**ominant Network â€” industrial RGBâ€“IR defect segmentation (TIE-oriented).
 
 ```text
-RGB+IR ? [RAID] HIREG ? [Backbone] Sewn-FiTConv ? AER routing ? conflict fusion ? head
+RGB+IR â†’ HIREG â†’ TKM encoders â†’ ModalEvidenceRouter â†’ ConflictAwareFusion â†’ head
 ```
 
-**RAID claims**
+| Claim | Where |
+|-------|--------|
+| HIREG frontend | `model/raid/` |
+| TKM (Topological Knot Module) | `model/backbone/trunk/tkm.py` |
+| DualStreamTrunk + MER | `model/backbone/trunk/` |
+| Curriculum + OHM + eval | `train.py` / `utils/` |
 
-- **HIREG** frontend (`model/raid/`)
-- **Sewn-FiTConv**: topology gate × (H-knot ? V-knot) weave + residual (`model/backbone/aer/fitconv.py`)
-- Industrial curriculum + OHM / train–eval stack
-
-**Shared trunk:** dual-stream AER under [`model/backbone/aer/`](model/backbone/aer/) (cite prior AER work; folder is neutrally named `aer`, not a third-party product name).
+See [`MODULE_AUDIT.md`](MODULE_AUDIT.md) for retained / improved / cancelled modules vs prior dual-stream code.
 
 ## Layout
 
@@ -20,29 +21,25 @@ RGB+IR ? [RAID] HIREG ? [Backbone] Sewn-FiTConv ? AER routing ? conflict fusion 
 RAIDNet/
   train.py
   model/
-    raid/                 # HIREG + RAIDFrontend
-    backbone/aer/         # AER trunk + Sewn/Classic FiTConv
-    module/               # legacy shims
-  config/ data/ dataset/ utils/ scripts/
-  SYNC_SERVER.md          # files to copy when server has no git
+    raid/                 # HIREG
+    backbone/trunk/       # DualStreamTrunk + TKM (no AER/FiT/RIFTER names)
+    module/               # thin shims
+  config/  data/  dataset/  utils/  scripts/
+  MODULE_AUDIT.md
+  SYNC_TO_SERVER.txt
 ```
 
-## Train / ablation
+## Train
 
 ```bash
+python scripts/selfcheck.py
 python train.py --config config/A1-hireg-curriculum.yaml --data data/config/crack900.yaml --smoke --device 0
 python scripts/run_ablation.py --data data/config/crack900.yaml --epochs 200 --device 0
 ```
 
-| Config | HIREG | curriculum | `fit_conv_mode` |
-|--------|-------|------------|-----------------|
-| A0-baseline-no-hireg | off | off | sewn |
-| A0-curriculum | off | on | sewn |
-| A1-hireg | on | off | sewn |
-| A1-hireg-curriculum | on | on | sewn |
-
-Set `fit_conv_mode: classic` only to reload **pre-Sewn** checkpoints for reeval.
-
-## Eval note
-
-Old logs with locked `val_f1=0.5` came from a shared-tensor bug (fixed in `utils/eval_loop.py`). Prefer `scripts/reeval_checkpoints.py` for classic-weight reeval; **Sewn models need a fresh train**.
+| Config | HIREG | curriculum | TKM |
+|--------|-------|------------|-----|
+| A0-baseline-no-hireg | off | off | legacy |
+| A0-curriculum | off | on | legacy |
+| A1-hireg | on | off | knot |
+| A1-hireg-curriculum | on | on | knot |

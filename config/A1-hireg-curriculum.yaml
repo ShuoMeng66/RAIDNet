@@ -1,10 +1,10 @@
-# A1+curriculum — full RAID recipe default
+# A1+curriculum — full RAID industrial recipe
 experiment:
   id: A1-hireg-curriculum
-  note: HIREG + industrial corruption curriculum (default RAID)
+  note: HIREG + TKM knot + curriculum (default)
 
 backbone:
-  factory: make_budgeted_event_aer_calibrated
+  factory: dual_stream_trunk_calibrated
   channels: [24, 48, 96, 192]
   bottleneck_channels: 384
   dropout: 0.1
@@ -12,16 +12,16 @@ backbone:
   use_evidence_routing: true
   use_event_trigger: true
   use_residual_calibration: true
-  use_crack_layer_refine: true
-  crack_layer_refine_mode: semantic_gap
+  use_defect_layer_refine: true
+  defect_layer_refine_mode: semantic_gap
   use_reparam: true
   deploy_reparam: false
-  use_fit_conv: true
-  fit_conv_mode: sewn      # RAID sewing FiT: topo-gate + H/V knots + weave
-  detail_conv_type: rgb_detail_fit_conv
-  stable_conv_type: ir_thermal_fit_conv
+  use_tkm: true
+  tkm_mode: knot
+  detail_branch_type: rgb_detail_tkm
+  stable_branch_type: ir_thermal_tkm
 
-tie:
+raid:
   use_hireg: true
   hireg_mid: 16
 
@@ -50,9 +50,8 @@ train:
     min_kept: 256
     hard_weight: 1.0
     dice_weight: 1.0
-  # Val every N epochs (not every epoch — GPU↔CPU sync is expensive)
   eval_every_epochs: 5
-  eval_max_batches: 0   # 0 = full val; set e.g. 20 for quicker checks
+  eval_max_batches: 0
 
 eval:
   every_epochs: 5

@@ -182,11 +182,18 @@ def merge_configs(ablation: dict, data: dict | None) -> dict:
     data_n = normalize_data_cfg(data or {})
     cfg = deep_merge(data_n, ablation or {})
     ds = cfg.setdefault("dataset", {})
-    tie = cfg.setdefault("tie", {})
-    if "num_classes" in ds and "num_classes" not in tie:
-        tie["num_classes"] = ds["num_classes"]
-    elif "num_classes" in tie and "num_classes" not in ds:
-        ds["num_classes"] = tie["num_classes"]
+    raid = cfg.setdefault("raid", {})
+    tie = cfg.setdefault("tie", {})  # legacy alias of raid
+    # Keep raid/tie num_classes in sync with dataset
+    for blk in (raid, tie):
+        if "num_classes" in ds and "num_classes" not in blk:
+            blk["num_classes"] = ds["num_classes"]
+        elif "num_classes" in blk and "num_classes" not in ds:
+            ds["num_classes"] = blk["num_classes"]
+    for k, v in list(raid.items()):
+        tie.setdefault(k, v)
+    for k, v in list(tie.items()):
+        raid.setdefault(k, v)
     train = cfg.setdefault("train", {})
     train["ddp"] = False
     return cfg
@@ -254,7 +261,9 @@ def main():
     print(f"[train] device={device}" + (f" ({torch.cuda.get_device_name(device)})" if device.type == "cuda" else ""))
 
     if "dataset" in cfg and "num_classes" in cfg["dataset"]:
-        cfg.setdefault("tie", {})["num_classes"] = int(cfg["dataset"]["num_classes"])
+        nc = int(cfg["dataset"]["num_classes"])
+        cfg.setdefault("raid", {})["num_classes"] = nc
+        cfg.setdefault("tie", {})["num_classes"] = nc
 
     model = build_raidnet(cfg, device=device)
     model.train()
@@ -268,7 +277,9 @@ def main():
     sim = IndustrialNoiseSimulator()
     curriculum = bool(train_cfg.get("industrial_curriculum", True))
     p_cur = float(train_cfg.get("curriculum_prob", 0.5))
-    num_classes = int(cfg.get("tie", {}).get("num_classes", 1) or 1)
+    num_classes = int(
+        (cfg.get("raid") or cfg.get("tie") or {}).get("num_classes", 1) or 1
+    )
     ignore_index = int(train_cfg.get("ignore_index", 255))
     log_every = int(train_cfg.get("log_every", 1))
     print_every = int(train_cfg.get("print_every", 20))

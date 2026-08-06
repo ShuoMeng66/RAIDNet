@@ -45,15 +45,15 @@ def test_build_raidnet_smoke():
 
     cfg = {
         "backbone": {
-            "factory": "make_budgeted_event_aer_calibrated",
+            "factory": "make_dual_stream_trunk_calibrated",
             "channels": [24, 48, 96, 192],
             "bottleneck_channels": 384,
             "fusion_mode": "conflict_guided",
             "use_evidence_routing": True,
             "use_reparam": True,
-            "use_fit_conv": True,
-            "detail_conv_type": "rgb_detail_fit_conv",
-            "stable_conv_type": "ir_thermal_fit_conv",
+            "use_tkm": True,
+            "detail_branch_type": "rgb_detail_tkm",
+            "stable_branch_type": "ir_thermal_tkm",
         },
         "tie": {"use_hireg": True, "hireg_mid": 8, "num_classes": 1},
     }

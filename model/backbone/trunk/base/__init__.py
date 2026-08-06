@@ -1,4 +1,4 @@
-"""Shared conv / norm blocks used by the vendored RIFTER AER backbone."""
+"""Shared conv / norm blocks for DualStreamTrunk."""
 
 from .conv_blocks import ACRepConvBNAct, ConvBNAct, make_update_norm
 

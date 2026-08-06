@@ -1,17 +1,15 @@
-"""Shim — use ``model.backbone.aer.builder``."""
+"""Shim â€” use ``model.backbone.trunk.builder``."""
 
-from model.backbone.aer.builder import (  # noqa: F401
-    RAID_AER_CALIBRATED,
-    RIFTER_BEAER_CALIBRATED,
+from model.backbone.trunk.builder import (
+    DUAL_STREAM_TRUNK_CALIBRATED,
     build_model,
-    make_budgeted_event_aer,
-    make_budgeted_event_aer_calibrated,
+    make_dual_stream_trunk,
+    make_dual_stream_trunk_calibrated,
 )
 
 __all__ = [
     "build_model",
-    "make_budgeted_event_aer",
-    "make_budgeted_event_aer_calibrated",
-    "RAID_AER_CALIBRATED",
-    "RIFTER_BEAER_CALIBRATED",
+    "make_dual_stream_trunk",
+    "make_dual_stream_trunk_calibrated",
+    "DUAL_STREAM_TRUNK_CALIBRATED",
 ]

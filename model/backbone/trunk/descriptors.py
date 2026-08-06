@@ -3,7 +3,7 @@ import math
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from model.backbone.aer.base import ConvBNAct
+from model.backbone.trunk.base import ConvBNAct
 
 
 class SpatialFrequencyGateDescriptor(nn.Module):
@@ -59,7 +59,7 @@ class SpatialFrequencyGateDescriptor(nn.Module):
 class GradientDirectionPrior(nn.Module):
     """梯度方向先验
 
-    基于Sobel的轻量级方向先验，用于FiTConv的方向逻辑。
+    基于Sobel的轻量级方向先验，用于TKM的方向逻辑。
 
     Args:
         cell_size: 单元格大小，默认7
