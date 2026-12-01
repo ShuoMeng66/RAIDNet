@@ -2,7 +2,7 @@
 
 Pretrained weights for RAIDNet.
 
-- `Masonry/RAIDNet_best.pt` - masonry structure (Crack900), seed 42.
+- `Masonry/RAIDNet_best.pt` - masonry structure (Crack900).
 - `Asphalt/RAIDNet_best.pt` - asphalt pavement (Crack448).
 
 Full weights (RAIDNet + reproduced baselines for both datasets) are in the
