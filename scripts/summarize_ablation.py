@@ -58,7 +58,7 @@ def collect_run (plan ,run ,experiments ):
     assert cfg ["train"]["seed"]==run ["seed"]
     assert cfg ["backbone"]==expected ["backbone"]and cfg ["eval"]==expected ["eval"]
     assert cfg ["loss"]==expected ["loss"]
-    for key in ("epochs","lr","weight_decay","augment","ohm","industrial_curriculum"):
+    for key in ("epochs","lr","weight_decay","augment","ohm"):
         assert cfg ["train"][key ]==expected ["train"][key ],(directory ,key )
     metrics =checkpoint ["metrics"]
     assert metrics ["val_selection"]=="val_mdice"and float (metrics ["val_threshold"])==0.40 

@@ -6,7 +6,6 @@ vocabulary to the native constructor arguments:
 
 ``DLSC -> FiTConv2d``, ``SRA -> AER``, and ``HDR -> CGLR``.
 
-This option is intentionally not part of the runtime model anymore.
 """
 
 from __future__ import annotations 

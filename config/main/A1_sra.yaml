@@ -70,8 +70,6 @@ train:
   weight_decay: 0.0001
   threshold: 0.4
   output_dir: experiments/ablation/rebuild_20261018/A1/seed_42
-  industrial_curriculum: false
-  curriculum_prob: 0.0
   ddp: true
   ignore_index: 255
   augment:

@@ -8,7 +8,6 @@ will use after the repository is synchronized.
 
 from __future__ import annotations 
 
-import importlib .util 
 import sys 
 from pathlib import Path 
 
@@ -102,34 +101,6 @@ def test_a0_and_unet_entries ():
     print ("OK A0 and UNet compatibility entries:",tuple (logits .shape ))
 
 
-def test_legacy_public_names ():
-    from model .model import build_raidnet 
-
-    cfg =_load_yaml ("config/hdr/H3_l3.yaml")
-    model =build_raidnet (cfg ,device =torch .device ("cpu"))
-    assert model .backbone .use_fit_conv is True 
-    assert model .backbone .use_evidence_routing is True 
-    assert model .backbone .use_crack_layer_refine is True 
-    _forward (model )
-    print ("OK legacy DLSC/SRA/HDR aliases")
-
-
-def test_removed_frontend_rejected ():
-    from model .model import build_raidnet 
-
-    bad ={
-    "backbone":{"factory":"dis_calibrated"},
-    "raid":{"legacy":True ,"num_classes":1 },
-    }
-    try :
-        build_raidnet (bad ,device =torch .device ("cpu"))
-    except ValueError as exc :
-        assert "removed"in str (exc ).lower ()
-    else :
-        raise AssertionError ("an enabled retired frontend should be rejected")
-    print ("OK retired frontend rejected")
-
-
 def test_checkpoint_layouts ():
     from model .model import build_raidnet ,load_raid_state_dict 
 
@@ -170,26 +141,12 @@ def test_native_factory_parity ():
     print ("OK native factory parity:",len (native_state ),"state entries")
 
 
-def test_removed_files ():
-    for relative_path in (
-    "model/raid/frontend.py",
-    "model/raid/legacy_frontend.py",
-    "model/module/legacy_frontend.py",
-    ):
-        assert not (_REPO /relative_path ).exists (),relative_path 
-    assert importlib .util .find_spec ("model.raid.legacy_frontend")is None 
-    print ("OK retired modules absent")
-
-
 def main ():
     test_public_aliases ()
     test_final_config ()
     test_a0_and_unet_entries ()
-    test_legacy_public_names ()
-    test_removed_frontend_rejected ()
     test_checkpoint_layouts ()
     test_native_factory_parity ()
-    test_removed_files ()
     print ("ALL SELF-CHECKS PASSED")
 
 

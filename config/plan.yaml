@@ -1,5 +1,5 @@
 campaign: rebuild_20261018
-dataset: data/config/crack900.yaml
+dataset: data/crack900.yaml
 comparison_policy: retain_only_do_not_retrain_or_use_for_ablation
 initialization: random
 reuse_previous_results: false

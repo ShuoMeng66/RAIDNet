@@ -2,8 +2,8 @@
 """Re-evaluate saved ablation checkpoints with the fixed val metrics.
 
 Usage:
-  python scripts/reeval_checkpoints.py --data data/config/crack900.yaml --device 0
-  python scripts/reeval_checkpoints.py --data data/config/crack900.yaml --device 0 --runs A0_base A4_full
+  python scripts/reeval_checkpoints.py --data data/crack900.yaml --device 0
+  python scripts/reeval_checkpoints.py --data data/crack900.yaml --device 0 --runs A0_base A4_full
 """
 
 from __future__ import annotations 
@@ -107,8 +107,6 @@ max_batches :int ,
     "epoch":ckpt .get ("epoch")if isinstance (ckpt ,dict )else None ,
     "step":ckpt .get ("step")if isinstance (ckpt ,dict )else None ,
     "logged_metrics":ckpt .get ("metrics")if isinstance (ckpt ,dict )else {},
-    "legacy_option":bool (cfg .get ("raid",{}).get ("legacy",False )),
-    "industrial_curriculum":bool (cfg .get ("train",{}).get ("industrial_curriculum",False )),
     "threshold":thr ,
     "selection_metric":selection ,
     }
@@ -207,8 +205,6 @@ def main ()->int :
         "val_recall":best_item .get ("val_recall"),
         "val_miss_rate":best_item .get ("val_miss_rate"),
         "val_far":best_item .get ("val_far"),
-        "legacy_option":best_item .get ("legacy_option"),
-        "industrial_curriculum":best_item .get ("industrial_curriculum"),
         "epoch":best_item .get ("epoch"),
         "step":best_item .get ("step"),
         "note":"fg F1 is selection metric; mDice/mIoU_mean are mmseg-style means",
@@ -237,8 +233,6 @@ def main ()->int :
     "val_recall",
     "val_miss_rate",
     "val_far",
-    "legacy_option",
-    "industrial_curriculum",
     "epoch",
     "step",
     "note",

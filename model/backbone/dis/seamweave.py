@@ -1,4 +1,4 @@
-"""SeamWeaveConv — topology-gated H/V seam weave for elongated industrial defects.
+"""SeamWeaveConv — topology-gated H/V seam weave for elongated crack structures.
 
 X → entry → seam_gate mask
          → h_seam (1×k DW) ∥ v_seam (k×1 DW) → weave

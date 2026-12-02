@@ -1,12 +1,12 @@
 """Train RAID-Net (single-GPU or torchrun DDP).
 
 Examples:
-  python train.py --config config/main/A4_full.yaml --data data/config/crack900.yaml --smoke
-  python train.py --config config/main/A4_full.yaml --data data/config/crack900.yaml --device 0
+  python train.py --config config/main/A4_full.yaml --data data/crack900.yaml --smoke
+  python train.py --config config/main/A4_full.yaml --data data/crack900.yaml --device 0
 
 4-GPU DDP:
   CUDA_VISIBLE_DEVICES=0,1,2,3 torchrun --nproc_per_node=4 --master_port=29501 \\
-    train.py --config config/main/A4_full.yaml --data data/config/crack900.yaml
+    train.py --config config/main/A4_full.yaml --data data/crack900.yaml
 """
 
 from __future__ import annotations 
@@ -40,7 +40,6 @@ from utils .augment import BatchAugmentor
 from utils .acma_loss import extract_fusion_stats ,fusion_budget_loss 
 from utils .efficiency import format_efficiency_line ,measure_efficiency ,save_efficiency_json 
 from utils .eval_loop import better_score ,evaluate_loader 
-from utils .noise import IndustrialNoiseSimulator 
 from utils .ohm import OHMLoss ,ohm_from_dict 
 from utils .tta import tta_from_dict 
 
@@ -290,7 +289,7 @@ def _resolve_efficiency_input_size (cfg :dict ,train_cfg :dict )->int |list :
 def main ():
     p =argparse .ArgumentParser (description ="Train RAID-Net")
     p .add_argument ("--config",type =Path ,required =True ,help ="Method yaml under config/")
-    p .add_argument ("--data",type =Path ,default =None ,help ="Dataset yaml under data/config/")
+    p .add_argument ("--data",type =Path ,default =None ,help ="Dataset yaml under data/")
     p .add_argument ("--smoke",action ="store_true",help ="Synthetic smoke train")
     p .add_argument ("--max-steps",type =int ,default =0 )
     p .add_argument ("--epochs",type =int ,default =None ,help ="Override train.epochs in yaml")
@@ -379,11 +378,6 @@ def main ():
     lr =float (train_cfg .get ("lr",1e-4 )),
     weight_decay =float (train_cfg .get ("weight_decay",0.0 )),
     )
-    sim =IndustrialNoiseSimulator ()
-    curriculum =bool (train_cfg .get ("industrial_curriculum",True ))
-    p_cur =float (train_cfg .get ("curriculum_prob",0.5 ))
-    cur_modes =train_cfg .get ("curriculum_modes")
-    cur_weights =train_cfg .get ("curriculum_mode_weights")
     num_classes =int ((cfg .get ("raid")or {}).get ("num_classes",1 )or 1 )
     ignore_index =int (train_cfg .get ("ignore_index",255 ))
     log_every =int (train_cfg .get ("log_every",1 ))
@@ -398,9 +392,6 @@ def main ():
         f"[eval] protocol=mmseg selection={selection_metric } "
         f"threshold={val_threshold } metrics=mIoU/mDice/mFscore"
         )
-        if curriculum :
-            modes_s =",".join (cur_modes )if cur_modes else "default4"
-            print (f"[train] curriculum p={p_cur } modes={modes_s }")
 
     aug_cfg =train_cfg .get ("augment",True )
     if aug_cfg is False :
@@ -475,11 +466,6 @@ def main ():
     def current_lr ()->float :
         return float (opt .param_groups [0 ]["lr"])
 
-    def apply_curriculum (x ):
-        if not curriculum :
-            return x 
-        return sim .random_train_aug (x ,p =p_cur ,modes =cur_modes ,mode_weights =cur_weights )
-
     def log_csv (**kwargs )->None :
         if csv_log is not None :
             csv_log .log (**kwargs )
@@ -542,7 +528,6 @@ def main ():
                     y =torch .randint (0 ,num_classes ,(2 ,128 ,128 ),device =device )
                 if batch_aug is not None :
                     x ,y =batch_aug (x ,y )
-                x =apply_curriculum (x )
                 model_out =model (x ,return_aux =True )
                 if isinstance (model_out ,(tuple ,list )):
                     logits =model_out [0 ]
@@ -576,7 +561,7 @@ def main ():
             return 
 
         if "dataset"not in cfg or "root"not in cfg ["dataset"]:
-            raise SystemExit ("Missing dataset.root — pass --data data/config/<name>.yaml")
+            raise SystemExit ("Missing dataset.root — pass --data data/<name>.yaml")
 
         cfg ["dataset"]["root"]=str (_resolve_path (Path (cfg ["dataset"]["root"])))
         train_ds =build_dataset (cfg ,split ="train")
@@ -682,7 +667,6 @@ def main ():
                 mask =batch ["mask"].to (device ,non_blocking =True )
                 if batch_aug is not None :
                     x ,mask =batch_aug (x ,mask )
-                x =apply_curriculum (x )
                 model_out =model (x ,return_aux =True )
                 if isinstance (model_out ,(tuple ,list )):
                     logits =model_out [0 ]

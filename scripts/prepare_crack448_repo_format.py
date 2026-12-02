@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert Chen Crack448 raw folders to ACLCM crack900_repo_format layout.
+"""Convert raw Crack448 folders to the RAIDNet dataset layout.
 
 Raw layout (typical):
   <source>/
@@ -8,7 +8,7 @@ Raw layout (typical):
     04-Ground truth/
     03-Fusion(50IRT) images/   # ignored
 
-Output layout (compatible with dataset/crack_dataset.py):
+Output layout:
   <output>/
     train/images/   # RGB (detail)
     train/image/    # IR (stable)
@@ -87,7 +87,7 @@ def copy_or_link (src :Path ,dst :Path ,mode :str )->None :
 
 def main ()->int :
     parser =argparse .ArgumentParser (description =__doc__ ,formatter_class =argparse .RawDescriptionHelpFormatter )
-    parser .add_argument ("--source",type =Path ,required =True ,help ="Raw Crack448 root (Chen folders)")
+    parser .add_argument ("--source",type =Path ,required =True ,help ="Raw Crack448 dataset root")
     parser .add_argument ("--output",type =Path ,required =True ,help ="Output crack448_repo_format root")
     parser .add_argument ("--val-ratio",type =float ,default =0.20 ,help ="Validation split ratio (default 0.20)")
     parser .add_argument ("--seed",type =int ,default =42 )

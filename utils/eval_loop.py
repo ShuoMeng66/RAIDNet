@@ -74,7 +74,7 @@ eps :float =1e-6 ,
         out [f"val_fscore_{tag }"]=float (fscore [i ])
 
     if c ==2 :
-    # Legacy / industrial aliases (foreground).
+    # Alternative aliases (foreground).
         out ["val_f1"]=float (fscore [1 ])
         out ["val_iou"]=float (iou [1 ])
         out ["val_dice_fg"]=float (dice [1 ])

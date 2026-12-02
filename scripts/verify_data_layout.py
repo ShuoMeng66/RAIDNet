@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify RAID-Net data roots under data/config/*.yaml."""
+"""Verify RAID-Net data roots under data/*.yaml."""
 
 from __future__ import annotations 
 
@@ -11,9 +11,9 @@ from pathlib import Path
 import yaml 
 
 _REPO =Path (__file__ ).resolve ().parents [1 ]
-_DATA_CFG =_REPO /"data"/"config"
+_DATA_CFG =_REPO /"data"
 IMAGE_EXTS ={".png",".jpg",".jpeg",".bmp",".tif",".tiff"}
-_ALLOWED ={"crack900","crack448","pst900","fmb"}
+_ALLOWED ={"crack900","crack448"}
 
 
 def count_images (folder :Path )->int :
@@ -51,23 +51,6 @@ def check_crack (root :Path )->dict :
     return out 
 
 
-def check_rgbt (root :Path )->dict :
-    out ={"root":str (root ),"ok":False ,"detail":{}}
-    if not root .is_dir ():
-        out ["error"]="missing root"
-        return out 
-    for split in ("train","test"):
-        rgb =count_images (root /split /"rgb")
-        ir =count_images (root /split /"thermal")
-        lb =count_images (root /split /"labels")
-        out ["detail"][split ]={"rgb":rgb ,"thermal":ir ,"labels":lb }
-    out ["ok"]=all (
-    out ["detail"][s ]["rgb"]>0 and out ["detail"][s ]["thermal"]>0 and out ["detail"][s ]["labels"]>0 
-    for s in ("train","test")
-    )
-    return out 
-
-
 def main ()->int :
     p =argparse .ArgumentParser ()
     p .add_argument ("--data-dir",type =Path ,default =_DATA_CFG )
@@ -80,7 +63,7 @@ def main ()->int :
         if name not in _ALLOWED :
             continue 
         root =_resolve_root (Path (cfg .get ("path")or cfg .get ("dataset",{}).get ("root","")))
-        report [name ]=check_crack (root )if name in {"crack900","crack448","crack"}else check_rgbt (root )
+        report [name ]=check_crack (root )
         status ="OK"if report [name ].get ("ok")else "MISSING"
         print (f"[{status }] {name }: {root }")
 

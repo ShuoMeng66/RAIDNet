@@ -1,4 +1,4 @@
-"""Stitch-style bottleneck fusion (ACLCM): local cross-branch cues + coarse guidance."""
+"""Stitch-style bottleneck fusion: local cross-branch cues + coarse guidance."""
 
 import torch 
 import torch .nn as nn 

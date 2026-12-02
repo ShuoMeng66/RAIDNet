@@ -24,8 +24,6 @@ from utils .efficiency import format_efficiency_line ,measure_efficiency ,save_e
 
 DEFAULT_CONFIGS =[
 "config/main/A0_base.yaml",
-"config/A0-curriculum.yaml",
-"config/main/A4_full.yaml",
 "config/main/A4_full.yaml",
 ]
 
