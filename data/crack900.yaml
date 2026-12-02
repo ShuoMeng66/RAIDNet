@@ -1,5 +1,5 @@
-# Crack900 — binary RGB–T crack segmentation
-path: data/data/crack900
+# Masonry structure RGB-T crack segmentation dataset (Crack900)
+path: data/crack900
 train: train
 val: val
 nc: 1

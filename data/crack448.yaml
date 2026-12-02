@@ -1,4 +1,5 @@
-path: data/data/crack448
+# Asphalt pavement RGB-T crack segmentation dataset (Crack448)
+path: data/crack448
 train: train
 val: val
 nc: 1

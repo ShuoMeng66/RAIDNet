@@ -2,6 +2,9 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .DS_Store
+._*
 experiments/
 output*/
 *.log
+data/crack900/
+data/crack448/

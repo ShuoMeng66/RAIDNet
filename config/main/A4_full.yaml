@@ -1,15 +1,10 @@
-# Fresh ablation; all training/evaluation settings are identical.
+# RAIDNet configuration (DLSC + SRA + HDR + CMF)
 experiment:
-  id: A4
-  name: B+D+S+H
-  kind: ablation
-  campaign: rebuild_20261018
-  group: main
+  name: RAIDNet
   seeds:
   - 42
   - 2024
   - 3407
-  reuse_previous_results: false
 backbone:
   factory: dis_calibrated
   channels:
@@ -62,16 +57,13 @@ backbone:
   use_bridges: true
   sra_direction_mode: adaptive
   force_no_suppress: false
-loss:
-  lambda_fusion_budget: 0.0
-  fusion_budget_target: 0.45
 train:
   seed: 42
   epochs: 200
   lr: 0.0001
   weight_decay: 0.0001
   threshold: 0.4
-  output_dir: experiments/ablation/rebuild_20261018/A4/seed_42
+  output_dir: experiments/raidnet/seed_42
   ddp: true
   ignore_index: 255
   augment:
