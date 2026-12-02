@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Evaluate a pretrained RAIDNet checkpoint on a validation split.
+"""Evaluate pretrained RAIDNet checkpoints on validation splits.
 
 Examples:
-  python scripts/eval.py --ckpt Masonry/RAIDNet_best.pt --data data/crack900.yaml --device 0
-  python scripts/eval.py --ckpt Asphalt/RAIDNet_best.pt --data data/crack448.yaml --device 0
+  python scripts/eval.py --ckpt weight/Masonry_RAIDNet.pt --data data/crack900.yaml --device 0
+  python scripts/eval.py --ckpt weight/Asphalt_RAIDNet.pt --data data/crack448.yaml --device 0
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ if str(_REPO) not in sys.path:
 from dataset.dataloader import build_dataset
 from model.model import build_raidnet, load_raid_state_dict
 from train import load_cfg, merge_configs
-from utils.eval_loop import evaluate_loader
+from utils.metrics import count_params_and_gflops, evaluate_loader
 
 
 def _resolve_device(raw: str | None) -> torch.device:
@@ -42,40 +42,27 @@ def main() -> int:
     parser.add_argument(
         "--config",
         type=Path,
-        default=_REPO / "config" / "main" / "A4_full.yaml",
-        help="Model configuration YAML (default: config/main/A4_full.yaml)",
+        default=_REPO / "config" / "RAIDNet.yaml",
+        help="Model configuration YAML (default: config/RAIDNet.yaml)",
     )
-    parser.add_argument(
-        "--data",
-        type=Path,
-        required=True,
-        help="Dataset YAML (e.g., data/crack900.yaml or data/crack448.yaml)",
-    )
-    parser.add_argument(
-        "--ckpt",
-        type=Path,
-        required=True,
-        help="Path to pretrained checkpoint (.pt)",
-    )
+    parser.add_argument("--data", type=Path, required=True, help="Dataset YAML under data/")
+    parser.add_argument("--ckpt", type=Path, required=True, help="Checkpoint path (.pt)")
     parser.add_argument("--device", type=str, default=None, help="0 / cuda:0 / cpu")
     parser.add_argument("--batch-size", type=int, default=None)
     parser.add_argument("--workers", type=int, default=None)
     parser.add_argument("--threshold", type=float, default=None)
     parser.add_argument("--max-batches", type=int, default=0)
-    parser.add_argument("--save-json", type=Path, default=None)
+    parser.add_argument("--profile", action="store_true", help="Also report Params & GFLOPs")
     args = parser.parse_args()
 
     device = _resolve_device(args.device)
     if device.type == "cuda":
-        if not torch.cuda.is_available():
-            raise SystemExit(f"CUDA requested ({device}) but is unavailable.")
         torch.cuda.set_device(device)
 
-    method_cfg = load_cfg(_resolve_path(args.config))
-    data_cfg = load_cfg(_resolve_path(args.data))
-    cfg = merge_configs(method_cfg, data_cfg)
+    cfg = merge_configs(
+        load_cfg(_resolve_path(args.config)), load_cfg(_resolve_path(args.data))
+    )
     cfg["dataset"]["root"] = str(_resolve_path(Path(cfg["dataset"]["root"])))
-
     if args.batch_size is not None:
         cfg["dataset"]["batch_size"] = int(args.batch_size)
     if args.workers is not None:
@@ -98,20 +85,18 @@ def main() -> int:
     del ckpt, state
     model.eval()
 
-    eval_cfg = cfg.get("eval", {})
     threshold = (
         float(args.threshold)
         if args.threshold is not None
-        else float(eval_cfg.get("threshold", 0.4))
+        else float(cfg.get("eval", {}).get("threshold", 0.4))
     )
     metrics = evaluate_loader(
         model,
         loader,
         device=device,
-        num_classes=int(cfg["dataset"].get("num_classes", 1)),
         threshold=threshold,
         max_batches=int(args.max_batches),
-        selection_metric=str(eval_cfg.get("selection_metric", "mdice")),
+        selection_metric=str(cfg.get("eval", {}).get("selection_metric", "mdice")),
     )
 
     summary = {
@@ -129,11 +114,15 @@ def main() -> int:
         "Recall (%)": round(metrics["val_recall_fg"] * 100.0, 2),
         "Specificity (%)": round(metrics["val_recall_bg"] * 100.0, 2),
     }
+    if args.profile:
+        summary.update(
+            count_params_and_gflops(
+                model,
+                input_size=int(cfg["dataset"].get("image_size", 512)),
+                device=device,
+            )
+        )
     print(json.dumps(summary, indent=2))
-    if args.save_json is not None:
-        out_path = _resolve_path(args.save_json)
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     return 0
 
 

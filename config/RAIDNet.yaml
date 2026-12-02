@@ -1,0 +1,76 @@
+# RAIDNet architecture, training, and evaluation configuration
+model:
+  channels: [24, 48, 96, 192]
+  bottleneck_channels: 384
+  dropout: 0.1
+  use_reparam: true
+  deploy_reparam: false
+
+  # Direction-aware Local Sampling Convolution (DLSC)
+  use_dlsc: true
+  dlsc_points: 5
+  use_directional_dlsc: true
+  dlsc_direction_mixing: true
+  dlsc_learn_offsets: true
+  detail_branch_type: rgb_detail_stream
+  stable_branch_type: ir_thermal_stream
+
+  # Selective Residual Allocation (SRA)
+  use_bridges: true
+  use_sra: true
+  sra_levels: [4, 3, 2]
+  sra_direction_mode: adaptive
+  force_no_suppress: false
+  use_event_trigger: true
+  trigger_threshold: 0.15
+  trigger_hard_inference: false
+  trigger_block_size: 1
+  use_residual_calibration: true
+  residual_calibration_iters: 4
+  residual_calibration_identity_bias: 1.5
+  residual_calibration_eps: 1.0e-06
+
+  # Hierarchical Detail Refinement (HDR)
+  use_hdr: true
+  hdr_levels: [3, 2]
+  hdr_mode: semantic_gap
+  hdr_mid_ratio: 0.5
+  hdr_scale_init: -3.0
+  hdr_gate_bias: -1.0
+  hdr_gap_weight: 0.6
+  hdr_semantic_detach: true
+  hdr_straight_suppress_weight: 0.35
+  hdr_max_scale: 0.25
+
+  # Conflict-guided Mask Fusion (CMF)
+  fusion_mode: conflict_guided
+  conflict_cue_channels: 8
+  conflict_cue_weight: 1.0
+  conflict_local_kernel: 5
+
+train:
+  seed: 42
+  epochs: 200
+  lr: 0.0001
+  weight_decay: 0.0001
+  threshold: 0.4
+  output_dir: experiments/raidnet
+  ddp: true
+  eval_every_epochs: 5
+  augment:
+    enable: true
+    hflip: 0.5
+    vflip: 0.5
+    rot90: 0.25
+    scale_prob: 0.3
+    scale_range: [0.85, 1.15]
+  ohm:
+    enable: true
+    keep_ratio: 0.25
+    min_kept: 256
+    hard_weight: 1.0
+    dice_weight: 1.0
+
+eval:
+  selection_metric: mdice
+  threshold: 0.4

@@ -1,10 +1,27 @@
-"""RAID-Net model package.
+"""RAIDNet package exports."""
 
-The active backbone is the dual-stream model exposed through
-the existing DIS/DLSC/SRA/HDR names.
-"""
+from model.DLSC import DLSC, FiTConv2d
+from model.HDR import CrackLayerRefineBlock, HDR
+from model.model import (
+    DualInspectionStream,
+    RAIDNet,
+    build_model,
+    build_raidnet,
+    load_raid_state_dict,
+)
+from model.SRA import AERBlock, ResidualCalibrationGate, SRA
 
-from model .backbone .dis .builder import build_model 
-from model .model import RAIDNet ,build_raidnet 
-
-__all__ =["RAIDNet","build_raidnet","build_model"]
+__all__ = [
+    "RAIDNet",
+    "DualInspectionStream",
+    "DLSC",
+    "FiTConv2d",
+    "SRA",
+    "AERBlock",
+    "ResidualCalibrationGate",
+    "HDR",
+    "CrackLayerRefineBlock",
+    "build_model",
+    "build_raidnet",
+    "load_raid_state_dict",
+]
